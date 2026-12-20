@@ -24,7 +24,7 @@ export const DarkColors = {
   surfaceDim: '#000000',
   surfaceBright: '#2A2A34',
   surfaceContainerLowest: '#050507',
-  surfaceContainerLow: 'rgba(18, 18, 24, 0.80)',
+  surfaceContainerLow: 'rgba(18, 18, 24, 0.95)', //pill navbar bottom android
   surfaceContainer: 'rgba(24, 24, 32, 0.74)',
   surfaceContainerHigh: 'rgba(38, 38, 48, 0.80)',
   surfaceContainerHighest: 'rgba(52, 52, 64, 0.86)',

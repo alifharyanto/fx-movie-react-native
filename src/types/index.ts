@@ -75,6 +75,7 @@ export interface EpisodeItem {
 }
 
 export interface MediaDetail extends MediaItem {
+  contentRating?: string;
   tagline?: string;
   runtime?: number | null;
   numberOfSeasons?: number;

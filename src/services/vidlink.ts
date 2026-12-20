@@ -18,9 +18,13 @@ export interface BuildVidlinkUrlParams {
   fallback?: boolean;
   /** Posisi awal (dalam detik) agar lanjut otomatis dari durasi terakhir ditonton */
   startAt?: number;
+  /** Tampilkan tombol Next Episode otomatis dari Vidlink (~90% durasi) */
+  nextButton?: boolean;
   primaryColor?: string;
   secondaryColor?: string;
   iconColor?: string;
+  icons?: 'vid' | 'default';
+  showTitle?: boolean;
   autoplay?: boolean;
 }
 
@@ -29,7 +33,7 @@ export interface BuildVidlinkUrlParams {
  * - Movie : https://vidlink.pro/movie/{tmdbId}
  * - TV    : https://vidlink.pro/tv/{tmdbId}/{season}/{episode}
  * - Anime : https://vidlink.pro/anime/{MALid}/{number}/{subOrDub}?fallback=true
- * Mendukung `startAt` (detik) untuk melanjutkan tontonan dari posisi terakhir!
+ * Mendukung `startAt`, `nextbutton=true`, `icons=vid`, `title=false` sesuai dokumentasi.
  */
 export function buildVidlinkUrl({
   mediaType,
@@ -39,9 +43,12 @@ export function buildVidlinkUrl({
   audioType = 'sub',
   fallback = true,
   startAt,
+  nextButton = true,
   primaryColor = 'E50914',
   secondaryColor = '2C2C36',
   iconColor = 'FFFFFF',
+  icons = 'vid',
+  showTitle = false,
   autoplay = true,
 }: BuildVidlinkUrlParams): string {
   const safeId = encodeURIComponent(String(id).trim());
@@ -53,8 +60,12 @@ export function buildVidlinkUrl({
   if (primaryColor) params.set('primaryColor', primaryColor);
   if (secondaryColor) params.set('secondaryColor', secondaryColor);
   if (iconColor) params.set('iconColor', iconColor);
+  if (icons) params.set('icons', icons);
+  params.set('title', showTitle ? 'true' : 'false');
   if (autoplay) params.set('autoplay', 'true');
-
+  if (mediaType !== 'movie' && nextButton) {
+    params.set('nextbutton', 'true');
+  }
   if (typeof startAt === 'number' && Number.isFinite(startAt) && startAt >= 5) {
     params.set('startAt', String(Math.floor(startAt)));
   }

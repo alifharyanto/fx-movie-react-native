@@ -19,6 +19,7 @@ const WATCHLIST_KEY = '@fxmovie/watchlist';
 const LIKES_KEY = '@fxmovie/likes';
 const RATINGS_KEY = '@fxmovie/ratings';
 const CATALOG_CACHE_KEY = '@fxmovie/catalog-cache';
+const UNAVAILABLE_KEY = '@fxmovie/unavailable';
 
 export type MediaRating = 'dislike' | 'like' | 'love';
 
@@ -110,6 +111,7 @@ interface MediaState {
   watchlist: MediaItem[];
   likedKeys: string[];
   ratingsMap: Record<string, MediaRating>;
+  unavailableKeys: string[];
   progressMap: VidlinkProgressMap;
   lastPlayerEvent: VidlinkPlayerEventData | null;
 
@@ -123,6 +125,7 @@ interface MediaState {
   removeFromWatchlist: (mediaType: string, id: number) => void;
   toggleLike: (mediaType: string, id: number) => void;
   setMediaRating: (mediaType: string, id: number, rating: MediaRating | null) => void;
+  markUnavailable: (mediaType: string, id: number) => void;
 
   mergeVidlinkProgress: (incoming: VidlinkProgressMap) => void;
   removeProgressItem: (id: number | string) => void;
@@ -178,19 +181,27 @@ export const useMediaStore = create<MediaState>((set, get) => ({
   watchlist: [],
   likedKeys: [],
   ratingsMap: {},
+  unavailableKeys: [],
   progressMap: {},
   lastPlayerEvent: null,
 
   hydrateMedia: async () => {
     try {
-      const [savedWatchlist, savedLikes, savedRatings, savedProgress, savedCatalog] =
-        await Promise.all([
-          AsyncStorage.getItem(WATCHLIST_KEY),
-          AsyncStorage.getItem(LIKES_KEY),
-          AsyncStorage.getItem(RATINGS_KEY),
-          AsyncStorage.getItem(VIDLINK_STORAGE_KEY),
-          AsyncStorage.getItem(CATALOG_CACHE_KEY),
-        ]);
+      const [
+        savedWatchlist,
+        savedLikes,
+        savedRatings,
+        savedUnavailable,
+        savedProgress,
+        savedCatalog,
+      ] = await Promise.all([
+        AsyncStorage.getItem(WATCHLIST_KEY),
+        AsyncStorage.getItem(LIKES_KEY),
+        AsyncStorage.getItem(RATINGS_KEY),
+        AsyncStorage.getItem(UNAVAILABLE_KEY),
+        AsyncStorage.getItem(VIDLINK_STORAGE_KEY),
+        AsyncStorage.getItem(CATALOG_CACHE_KEY),
+      ]);
 
       let progressMap: VidlinkProgressMap = {};
       if (savedProgress) {
@@ -210,6 +221,9 @@ export const useMediaStore = create<MediaState>((set, get) => ({
         ratingsMap: savedRatings
           ? (JSON.parse(savedRatings) as Record<string, MediaRating>)
           : {},
+        unavailableKeys: savedUnavailable
+          ? (JSON.parse(savedUnavailable) as string[])
+          : [],
         progressMap,
         ...(cached && cached.trending && cached.trending.length > 0
           ? {
@@ -379,6 +393,15 @@ export const useMediaStore = create<MediaState>((set, get) => ({
     set({ ratingsMap: nextRatings, likedKeys: nextLiked });
     void AsyncStorage.setItem(RATINGS_KEY, JSON.stringify(nextRatings)).catch(() => {});
     void AsyncStorage.setItem(LIKES_KEY, JSON.stringify(nextLiked)).catch(() => {});
+  },
+
+  markUnavailable: (mediaType, id) => {
+    const key = getProgressKey(mediaType, id);
+    const current = get().unavailableKeys;
+    if (current.includes(key)) return;
+    const next = [...current, key];
+    set({ unavailableKeys: next });
+    void AsyncStorage.setItem(UNAVAILABLE_KEY, JSON.stringify(next)).catch(() => {});
   },
 
   removeProgressItem: (id) => {

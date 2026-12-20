@@ -97,8 +97,9 @@ export default function PlayerScreen() {
   const id = params.id;
   const numericId = Number(id) || 0;
   const title = params.title ?? 'Pemutar Video';
-  const season = Math.max(1, Number(params.season) || 1);
-  const episode = Math.max(1, Number(params.episode) || 1);
+  const [season] = useState(() => Math.max(1, Number(params.season) || 1));
+  const [episode, setEpisode] = useState(() => Math.max(1, Number(params.episode) || 1));
+  const [showNextEpBtn, setShowNextEpBtn] = useState(false);
   const audioType: AnimeAudioType = params.audioType === 'dub' ? 'dub' : 'sub';
   const trailerKey = (params.trailerKey ?? '').trim();
   const ageRating = (params.ageRating ?? '13+').trim();
@@ -107,6 +108,7 @@ export default function PlayerScreen() {
   const progressMap = useMediaStore((s) => s.progressMap);
   const mergeVidlinkProgress = useMediaStore((s) => s.mergeVidlinkProgress);
   const recordPlayerEvent = useMediaStore((s) => s.recordPlayerEvent);
+  const markUnavailable = useMediaStore((s) => s.markUnavailable);
 
   const explicitStartAt = Number(params.startAt);
   const initialStartAtRef = useRef<number | undefined>(
@@ -114,6 +116,7 @@ export default function PlayerScreen() {
       ? Math.floor(explicitStartAt)
       : getSavedStartTime(progressMap, mediaType, id, season, episode),
   );
+  const initialProgressJsonRef = useRef<string>(JSON.stringify(progressMap));
   const [resumeToastVisible, setResumeToastVisible] = useState(
     Boolean(initialStartAtRef.current && initialStartAtRef.current >= 5 && !trailerKey),
   );
@@ -127,9 +130,17 @@ export default function PlayerScreen() {
       episode,
       audioType,
       fallback: true,
+      nextButton: mediaType !== 'movie',
       startAt: initialStartAtRef.current,
     });
   }, [trailerKey, mediaType, id, season, episode, audioType]);
+
+  const handleNextEpisode = useCallback(() => {
+    initialStartAtRef.current = undefined;
+    setShowNextEpBtn(false);
+    setResumeToastVisible(false);
+    setEpisode((prev) => prev + 1);
+  }, []);
 
   // Animasi intro Netflix untuk Content Rating (muncul SEKALI saat masuk player)
   useEffect(() => {
@@ -263,17 +274,17 @@ export default function PlayerScreen() {
     if (isExitingRef.current) return;
     isExitingRef.current = true;
 
+    // Navigasi segera tanpa menunggu lockAsync agar tombol kembali selalu responsif!
     void setSystemBarsHidden(false);
-    void restorePortrait().finally(() => {
-      if (cameFromDetail && router.canGoBack()) {
-        router.back();
-      } else {
-        router.replace({
-          pathname: '/detail/[type]/[id]',
-          params: { type: mediaType, id, title },
-        });
-      }
-    });
+    void restorePortrait();
+    if (cameFromDetail && router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace({
+        pathname: '/detail/[type]/[id]',
+        params: { type: mediaType, id, title },
+      });
+    }
   }, [cameFromDetail, mediaType, id, title]);
 
   useEffect(() => {
@@ -307,6 +318,17 @@ export default function PlayerScreen() {
       if (event.event === 'pause' || event.event === 'seeked' || event.event === 'play') {
         revealControlsOnly();
       }
+
+      // Munculkan tombol "Episode Berikutnya" saat durasi mencapai >= 98.7% atau selesai
+      if (mediaType !== 'movie' && !trailerKey) {
+        const ratio = event.duration > 0 ? event.currentTime / event.duration : 0;
+        const nearEnd = event.duration > 60 && ratio >= 0.987;
+        if (event.event === 'ended' || nearEnd) {
+          setShowNextEpBtn(true);
+        } else if (showNextEpBtn && ratio < 0.98) {
+          setShowNextEpBtn(false);
+        }
+      }
     },
     [
       recordPlayerEvent,
@@ -318,6 +340,8 @@ export default function PlayerScreen() {
       season,
       episode,
       revealControlsOnly,
+      trailerKey,
+      showNextEpBtn,
     ],
   );
 
@@ -338,10 +362,38 @@ export default function PlayerScreen() {
         key={embedUrl}
         url={embedUrl}
         title={title}
+        startAt={initialStartAtRef.current}
+        initialProgressJson={initialProgressJsonRef.current}
         onMediaData={handleMediaData}
         onPlayerEvent={handlePlayerEvent}
         onUserInteraction={revealControlsOnly}
+        onRequestExit={handleExitToDetail}
+        onContentNotFound={() => {
+          if (numericId > 0 && !trailerKey) {
+            markUnavailable(mediaType, numericId);
+          }
+        }}
       />
+
+      {/* Tombol Next Episode ala Netflix saat episode mendekati akhir */}
+      {showNextEpBtn && mediaType !== 'movie' && !trailerKey ? (
+        <Pressable
+          onPress={handleNextEpisode}
+          style={({ pressed }) => [
+            styles.nextEpBtn,
+            {
+              bottom: Math.max(insets.bottom, 18) + 22,
+              right: Math.max(insets.right, 22),
+            },
+            pressed && styles.pressed,
+          ]}
+        >
+          <Ionicons name="play-skip-forward" size={16} color="#000000" />
+          <Text style={styles.nextEpBtnText}>
+            Episode Berikutnya ({episode + 1})
+          </Text>
+        </Pressable>
+      ) : null}
 
       {resumeToastVisible && initialStartAtRef.current ? (
         <View
@@ -461,7 +513,8 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    zIndex: 20,
+    zIndex: 40,
+    elevation: 40,
   },
   topRow: {
     flexDirection: 'row',
@@ -544,5 +597,26 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: '#FFFFFF',
+  },
+  nextEpBtn: {
+    position: 'absolute',
+    zIndex: 28,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 11,
+    paddingHorizontal: 18,
+    borderRadius: 6,
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.45,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+  nextEpBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#000000',
   },
 });

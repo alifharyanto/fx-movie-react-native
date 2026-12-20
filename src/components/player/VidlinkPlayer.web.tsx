@@ -6,10 +6,13 @@ import type { VidlinkPlayerEventData, VidlinkProgressMap } from '@/types';
 export interface VidlinkPlayerProps {
   url: string;
   title?: string;
+  startAt?: number;
   initialProgressJson?: string;
   onMediaData?: (data: VidlinkProgressMap) => void;
   onPlayerEvent?: (event: VidlinkPlayerEventData) => void;
   onUserInteraction?: () => void;
+  onRequestExit?: () => void;
+  onContentNotFound?: () => void;
 }
 
 export function VidlinkPlayer({

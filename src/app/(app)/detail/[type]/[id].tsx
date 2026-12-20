@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -11,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { InlineTrailerPlayer } from '@/components/player/InlineTrailerPlayer';
 import { Chip } from '@/components/ui/Chip';
 import { IconButton } from '@/components/ui/IconButton';
 import { LiquidGlass } from '@/components/ui/LiquidGlass';
@@ -23,7 +25,7 @@ import {
   fetchTmdbSeasonEpisodes,
   formatRuntimeMinutes,
 } from '@/services/tmdb';
-import { getSavedStartTime } from '@/services/vidlink';
+import { formatRemainingMinutes, getSavedStartTime } from '@/services/vidlink';
 import { useMediaStore } from '@/store/mediaStore';
 import { useT, useThemePalette } from '@/store/settingsStore';
 import type { EpisodeItem, MediaDetail, MediaItem, MediaType } from '@/types';
@@ -54,6 +56,7 @@ export default function DetailScreen() {
   const progressMap = useMediaStore((s) => s.progressMap);
   const watchlist = useMediaStore((s) => s.watchlist);
   const likedKeys = useMediaStore((s) => s.likedKeys);
+  const unavailableKeys = useMediaStore((s) => s.unavailableKeys);
   const trending = useMediaStore((s) => s.trending);
   const toggleWatchlist = useMediaStore((s) => s.toggleWatchlist);
   const toggleLike = useMediaStore((s) => s.toggleLike);
@@ -63,14 +66,46 @@ export default function DetailScreen() {
   const [selectedSeason, setSelectedSeason] = useState(1);
   const [episodes, setEpisodes] = useState<EpisodeItem[]>([]);
   const [loadingEpisodes, setLoadingEpisodes] = useState(false);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [castModalOpen, setCastModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<'episodes' | 'similar'>(
+  const [trailerPlaying, setTrailerPlaying] = useState(false);
+  const [trailerPausedByScroll, setTrailerPausedByScroll] = useState(false);
+  const [selectedTrailerKey, setSelectedTrailerKey] = useState('');
+  const [activeTab, setActiveTab] = useState<'episodes' | 'similar' | 'trailers'>(
     isEpisodic ? 'episodes' : 'similar',
   );
 
   useEffect(() => {
     setActiveTab(isEpisodic ? 'episodes' : 'similar');
+    setTrailerPlaying(false);
+    setTrailerPausedByScroll(false);
+    setSelectedTrailerKey('');
   }, [isEpisodic, numericId]);
+
+  const trailerList = useMemo(
+    () => (detail?.videos ?? []).filter((v) => v.site === 'YouTube' && v.key),
+    [detail?.videos],
+  );
+
+  const trailerKey = useMemo(() => {
+    if (selectedTrailerKey && trailerList.some((v) => v.key === selectedTrailerKey)) {
+      return selectedTrailerKey;
+    }
+    const yt =
+      trailerList.find((v) => v.type === 'Trailer') ??
+      trailerList[0];
+    return yt?.key ?? '';
+  }, [selectedTrailerKey, trailerList]);
+
+  // Autoplay trailer langsung saat masuk halaman Detail (jika online & trailer tersedia)
+  useEffect(() => {
+    if (trailerKey && isOnline) {
+      setTrailerPausedByScroll(false);
+      setTrailerPlaying(true);
+    } else {
+      setTrailerPlaying(false);
+    }
+  }, [trailerKey, isOnline, numericId]);
 
   const savedInWatchlist = watchlist.some(
     (x) => x.id === numericId && x.mediaType === mediaType,
@@ -166,11 +201,29 @@ export default function DetailScreen() {
     };
   }, [mediaType, numericId, selectedSeason, detail]);
 
-  const isAvailable = detail?.available !== false;
+  const markedUnavailable = unavailableKeys.includes(`${mediaType}:${numericId}`);
+  const isAvailable = detail?.available !== false && !markedUnavailable;
   const canPlay = isAvailable && isOnline;
-  const ageRating = detail?.adult ? '18+' : '13+';
+  const ageRating = detail?.contentRating?.trim() || (detail?.adult ? '18+' : '13+');
   const resumeSeason = Number(progressEntry?.last_season_watched) || selectedSeason || 1;
   const resumeEpisode = Number(progressEntry?.last_episode_watched) || 1;
+
+  const activeProgress = useMemo(() => {
+    if (!progressEntry) return null;
+    const epKey = `s${resumeSeason}e${resumeEpisode}`;
+    const raw =
+      isEpisodic && progressEntry.show_progress?.[epKey]?.progress
+        ? progressEntry.show_progress[epKey].progress
+        : progressEntry.progress;
+    if (!raw || raw.duration <= 0 || raw.watched < 5) return null;
+    const ratio = Math.min(1, Math.max(0, raw.watched / raw.duration));
+    return {
+      watched: raw.watched,
+      duration: raw.duration,
+      percent: Math.round(ratio * 100),
+      label: formatRemainingMinutes(raw.watched, raw.duration),
+    };
+  }, [progressEntry, isEpisodic, resumeSeason, resumeEpisode]);
 
   const openPlayer = (opts?: {
     season?: number;
@@ -179,6 +232,8 @@ export default function DetailScreen() {
     trailerTitle?: string;
   }) => {
     if (!detail || !canPlay) return;
+    // Pause trailer inline agar suara tidak bertabrakan dengan pemutar film utama
+    setTrailerPausedByScroll(true);
     const targetSeason = opts?.season ?? (mediaType === 'tv' ? resumeSeason : 1);
     const targetEpisode = opts?.episode ?? (isEpisodic ? resumeEpisode : 1);
     const savedStart = getSavedStartTime(
@@ -262,32 +317,57 @@ export default function DetailScreen() {
       </View>
 
       <ScrollView
+        ref={scrollRef}
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          if (!trailerPlaying) return;
+          const y = e.nativeEvent.contentOffset.y;
+          if (y > 140 && !trailerPausedByScroll) {
+            setTrailerPausedByScroll(true);
+          } else if (y < 100 && trailerPausedByScroll) {
+            setTrailerPausedByScroll(false);
+          }
+        }}
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 24 }}
       >
-        {/* Preview Stage 16:9 — TANPA tombol play bila film tidak tersedia di Vidlink */}
-        <Pressable
-          disabled={!canPlay}
-          onPress={() => openPlayer()}
-          style={styles.previewStage}
-        >
-          <MediaImage
-            path={detail?.backdropPath || detail?.posterPath}
-            size="w1280"
-            title={detail?.title ?? params.title}
-          />
-          {canPlay ? (
-            <View style={styles.previewDim}>
-              <LiquidGlass
-                borderRadius={Radii.full}
-                intensity={45}
-                style={styles.playOverlayCircle}
-              >
-                <Ionicons name="play" size={26} color="#FFFFFF" style={{ marginLeft: 3 }} />
-              </LiquidGlass>
-            </View>
-          ) : null}
-        </Pressable>
+        {/* Preview Stage 16:9 — Memutar Trailer YouTube inline dari TMDB (bukan film penuh) */}
+        {trailerPlaying && trailerKey ? (
+          <View style={styles.previewStage}>
+            <InlineTrailerPlayer
+              key={trailerKey}
+              videoKey={trailerKey}
+              paused={trailerPausedByScroll}
+            />
+          </View>
+        ) : (
+          <Pressable
+            disabled={!trailerKey}
+            onPress={() => {
+              if (!trailerKey) return;
+              setTrailerPausedByScroll(false);
+              setTrailerPlaying(true);
+            }}
+            style={styles.previewStage}
+          >
+            <MediaImage
+              path={detail?.backdropPath || detail?.posterPath}
+              size="w1280"
+              title={detail?.title ?? params.title}
+            />
+            {trailerKey ? (
+              <View style={styles.previewDim}>
+                <LiquidGlass
+                  borderRadius={Radii.full}
+                  intensity={45}
+                  style={styles.playOverlayCircle}
+                >
+                  <Ionicons name="play" size={26} color="#FFFFFF" style={{ marginLeft: 3 }} />
+                </LiquidGlass>
+              </View>
+            ) : null}
+          </Pressable>
+        )}
 
         {loading && !detail ? (
           <View style={styles.loadingWrap}>
@@ -323,21 +403,51 @@ export default function DetailScreen() {
 
             {/* Primary CTA: Putar / Belum Tersedia / Offline */}
             {canPlay ? (
-              <Pressable
-                onPress={() => openPlayer()}
-                style={({ pressed }) => [
-                  styles.playButton,
-                  { backgroundColor: palette.primary },
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Ionicons name="play" size={20} color={palette.onPrimary} />
-                <Text style={[styles.playButtonText, { color: palette.onPrimary }]}>
-                  {mediaType === 'tv' && progressEntry?.last_episode_watched
-                    ? `${t.detail.continuePrefix} S${resumeSeason}: E${resumeEpisode}`
-                    : t.detail.play}
-                </Text>
-              </Pressable>
+              <View style={styles.playSection}>
+                <Pressable
+                  onPress={() => openPlayer()}
+                  style={({ pressed }) => [
+                    styles.playButton,
+                    { backgroundColor: palette.primary },
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Ionicons name="play" size={20} color={palette.onPrimary} />
+                  <Text style={[styles.playButtonText, { color: palette.onPrimary }]}>
+                    {mediaType === 'tv' && progressEntry?.last_episode_watched
+                      ? `${t.detail.continuePrefix} S${resumeSeason}: E${resumeEpisode}`
+                      : activeProgress
+                        ? t.detail.continuePrefix
+                        : t.detail.play}
+                  </Text>
+                </Pressable>
+
+                {activeProgress ? (
+                  <View style={styles.resumeBarRow}>
+                    <View
+                      style={[
+                        styles.resumeTrack,
+                        { backgroundColor: palette.outlineVariant },
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.resumeFill,
+                          { width: `${activeProgress.percent}%` },
+                        ]}
+                      />
+                    </View>
+                    <Text
+                      style={[
+                        styles.resumeRemainingText,
+                        { color: palette.onSurfaceVariant },
+                      ]}
+                    >
+                      {activeProgress.label}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
             ) : (
               <View style={styles.unavailableWrap}>
                 <View style={styles.unavailableButton}>
@@ -457,6 +567,30 @@ export default function DetailScreen() {
                   {t.detail.moreLikeThis}
                 </Text>
               </Pressable>
+
+              {trailerList.length > 0 ? (
+                <Pressable onPress={() => setActiveTab('trailers')} style={styles.tabBtn}>
+                  <View
+                    style={[
+                      styles.tabTopIndicator,
+                      activeTab === 'trailers' && styles.tabTopIndicatorActive,
+                    ]}
+                  />
+                  <Text
+                    style={[
+                      styles.tabLabel,
+                      {
+                        color:
+                          activeTab === 'trailers'
+                            ? palette.onSurface
+                            : palette.onSurfaceVariant,
+                      },
+                    ]}
+                  >
+                    Trailer
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
 
             {isEpisodic && activeTab === 'episodes' ? (
@@ -553,6 +687,65 @@ export default function DetailScreen() {
                     ))}
                   </View>
                 )}
+              </View>
+            ) : activeTab === 'trailers' ? (
+              <View style={styles.trailersList}>
+                {trailerList.map((vid) => {
+                  const isCurrent = vid.key === trailerKey;
+                  return (
+                    <Pressable
+                      key={vid.id}
+                      onPress={() => {
+                        setSelectedTrailerKey(vid.key);
+                        setTrailerPausedByScroll(false);
+                        setTrailerPlaying(true);
+                        scrollRef.current?.scrollTo({ y: 0, animated: true });
+                      }}
+                      style={({ pressed }) => [styles.trailerRow, pressed && styles.pressed]}
+                    >
+                      <View style={styles.trailerThumbWrap}>
+                        <Image
+                          source={{ uri: `https://img.youtube.com/vi/${vid.key}/hqdefault.jpg` }}
+                          style={styles.trailerThumb}
+                          resizeMode="cover"
+                        />
+                        <View style={styles.trailerThumbOverlay}>
+                          <Ionicons
+                            name={isCurrent ? 'volume-high' : 'play'}
+                            size={18}
+                            color="#FFFFFF"
+                            style={!isCurrent ? { marginLeft: 2 } : undefined}
+                          />
+                        </View>
+                      </View>
+
+                      <View style={styles.trailerInfo}>
+                        <Text
+                          style={[
+                            Typography.bodyMd,
+                            {
+                              color: isCurrent ? Colors.accent : palette.onSurface,
+                              fontWeight: '600',
+                            },
+                          ]}
+                          numberOfLines={2}
+                        >
+                          {vid.name}
+                        </Text>
+                        <View style={styles.trailerMetaRow}>
+                          <Text style={[Typography.bodySm, { color: palette.onSurfaceVariant }]}>
+                            {vid.type}
+                          </Text>
+                          {vid.official ? (
+                            <View style={styles.officialBadge}>
+                              <Text style={styles.officialBadgeText}>Official</Text>
+                            </View>
+                          ) : null}
+                        </View>
+                      </View>
+                    </Pressable>
+                  );
+                })}
               </View>
             ) : (
               <View style={styles.similarGrid}>
@@ -707,6 +900,9 @@ const styles = StyleSheet.create({
     color: '#D1D5DB',
     letterSpacing: 0.4,
   },
+  playSection: {
+    gap: 10,
+  },
   playButton: {
     marginTop: 4,
     width: '100%',
@@ -720,6 +916,27 @@ const styles = StyleSheet.create({
   playButtonText: {
     fontSize: 15,
     fontWeight: '700',
+  },
+  resumeBarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingTop: 2,
+  },
+  resumeTrack: {
+    flex: 1,
+    height: 3,
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  resumeFill: {
+    height: '100%',
+    backgroundColor: '#E50914',
+    borderRadius: 2,
+  },
+  resumeRemainingText: {
+    fontSize: 12,
+    fontWeight: '500',
   },
   unavailableWrap: {
     marginTop: 4,
@@ -826,6 +1043,56 @@ const styles = StyleSheet.create({
     paddingTop: 4,
   },
   similarCard: { width: '31.7%' },
+  trailersList: {
+    gap: 14,
+  },
+  trailerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  trailerThumbWrap: {
+    width: 142,
+    aspectRatio: 16 / 9,
+    borderRadius: 6,
+    overflow: 'hidden',
+    backgroundColor: '#1C1C24',
+  },
+  trailerThumb: {
+    width: '100%',
+    height: '100%',
+  },
+  trailerThumbOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0,0,0,0.32)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  trailerInfo: {
+    flex: 1,
+    gap: 4,
+  },
+  trailerMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  officialBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 3,
+    borderWidth: 1,
+    borderColor: '#6E727B',
+  },
+  officialBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#D1D5DB',
+  },
   similarPoster: {
     width: '100%',
     aspectRatio: 2 / 3,

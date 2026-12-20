@@ -40,7 +40,7 @@ export const translations = {
       continuePrefix: 'Lanjutkan',
       unavailable: 'Belum Tersedia',
       unreleasedNote: 'Tayangan ini belum dirilis atau belum tersedia di server pemutar.',
-      notFoundNote: 'Video belum tersedia di Vidlink.pro saat ini.',
+      // notFoundNote: 'Video belum tersedia di Vidlink.pro saat ini.',
       starring: 'Dibintangi:',
       more: 'selengkapnya',
       castTitle: 'Pemeran',
