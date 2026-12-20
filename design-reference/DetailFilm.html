@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LAYAR — Detail Film &amp; Serial</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-screen w-full max-w-[390px] mx-auto bg-surface relative pb-gutter-xl">
+
+    <!-- Contextual Back Header -->
+    <header class="fixed top-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] z-30 bg-gradient-to-b from-scrim/90 via-scrim/50 to-transparent px-page-margin py-gutter-md flex items-center justify-between">
+      <a
+        href="../beranda-katalog/BerandaKatalog.html"
+        data-component-id="button-icon"
+        data-component-type="button"
+        data-component-variant="icon"
+        aria-label="Kembali ke beranda"
+        class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-container-high text-on-surface border border-outline-variant transition-colors duration-state-change ease-state-change hover:bg-surface-container-highest"
+      >
+        <span class="material-symbols-outlined text-headline-md" aria-hidden="true">arrow_back</span>
+      </a>
+      <div class="flex items-center gap-gutter-sm">
+        <button
+          data-component-id="button-icon"
+          data-component-type="button"
+          data-component-variant="icon"
+          type="button"
+          aria-label="Sambungkan ke TV"
+          class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-container-high text-on-surface border border-outline-variant transition-colors duration-state-change ease-state-change hover:bg-surface-container-highest"
+        >
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">cast</span>
+        </button>
+        <a
+          href="../pencarian-kategori/PencarianKategori.html"
+          aria-label="Cari judul lain"
+          class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-container-high text-on-surface border border-outline-variant transition-colors duration-state-change ease-state-change hover:bg-surface-container-highest"
+        >
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">search</span>
+        </a>
+      </div>
+    </header>
+
+    <main class="flex flex-col gap-gutter-xl">
+      <!-- Widescreen 16:9 Cinema Preview Stage -->
+      <section aria-label="Pratinjau tayangan" class="relative w-full aspect-video bg-surface-container overflow-hidden border-b border-outline-variant">
+        <img
+          src="../../images/still_pelabuhan_sunda.jpg"
+          alt="Cuplikan adegan Kabut di Pelabuhan Sunda"
+          class="w-full h-full object-cover"
+        />
+        <div class="absolute inset-0 bg-gradient-to-t from-surface via-scrim/25 to-scrim/60"></div>
+        <a
+          href="../pemutar-video/PemutarVideo.html"
+          aria-label="Putar cuplikan utama"
+          class="absolute inset-0 flex items-center justify-center"
+        >
+          <span class="inline-flex items-center justify-center w-14 h-14 rounded-full bg-surface-container-lowest/85 text-on-surface border border-outline-variant transition-transform duration-state-change hover:scale-105">
+            <span class="material-symbols-outlined text-display-md-mobile" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">play_arrow</span>
+          </span>
+        </a>
+        <span class="absolute bottom-gutter-md right-gutter-md px-gutter-sm py-gutter-xs rounded-sm bg-surface-container-lowest/85 text-on-surface font-label text-label-sm border border-outline-variant" data-design-text-token="label-sm">CUPLIKAN</span>
+      </section>
+
+      <!-- Title, Metadata & Primary Actions -->
+      <section aria-label="Informasi utama" class="px-page-margin flex flex-col gap-gutter-lg">
+        <div class="flex flex-col gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="px-gutter-sm py-gutter-xs rounded-sm bg-accent text-on-accent font-label text-label-sm" data-design-text-token="label-sm">SERIAL ORIGINAL</span>
+            <span class="font-label text-label-md text-on-surface-variant tabular-nums" data-design-text-token="label-md">2025 • 18+ • 2 Musim • 4K HDR</span>
+          </div>
+          <h1
+            data-component-id="typography-display"
+            data-component-type="typography"
+            data-component-variant="display"
+            data-design-text-token="display-lg-mobile"
+            class="font-display text-display-lg-mobile text-on-surface text-balance"
+          >Kabut di Pelabuhan <span class="italic">Sunda</span></h1>
+        </div>
+
+        <!-- Primary & Secondary CTA Stack -->
+        <div class="flex flex-col gap-gutter-sm">
+          <a
+            href="../pemutar-video/PemutarVideo.html"
+            data-component-id="button-with-icon"
+            data-component-type="button"
+            data-component-variant="with-icon"
+            class="w-full inline-flex items-center justify-center gap-gutter-sm bg-primary text-on-primary px-gutter-xl py-gutter-md rounded-full font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-primary-container"
+          >
+            <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">play_arrow</span>
+            <span data-design-text-token="label-lg">Putar M1:E1</span>
+          </a>
+
+          <button
+            id="download-series-btn"
+            data-component-id="button-secondary"
+            data-component-type="button"
+            data-component-variant="secondary"
+            type="button"
+            class="w-full inline-flex items-center justify-center gap-gutter-sm bg-surface-container-high text-on-surface border border-outline-variant px-gutter-xl py-gutter-md rounded-full font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-surface-container-highest"
+          >
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">download</span>
+            <span data-design-text-token="label-lg">Unduh M1:E1</span>
+          </button>
+        </div>
+
+        <!-- Synopsis & Cast -->
+        <div class="flex flex-col gap-gutter-sm">
+          <p
+            data-component-id="typography-body"
+            data-component-type="typography"
+            data-component-variant="body"
+            data-design-text-token="body-md"
+            class="font-body text-body-md text-on-surface text-pretty"
+          >
+            Seorang pengarsip film menemukan gulungan seluloid misterius di gudang pelabuhan tua yang membuka jejak sindikat seni gelap di Jakarta Utara.
+          </p>
+          <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">
+            Pemeran: Reza Rahadian, Putri Marino, Lukman Sardi • Sutradara: Kamila Andini
+          </p>
+        </div>
+
+        <!-- Quick Action Trio -->
+        <div class="grid grid-cols-3 border-y border-outline-variant py-gutter-md">
+          <button id="watchlist-btn" type="button" class="flex flex-col items-center gap-gutter-xs text-on-surface hover:text-primary">
+            <span id="watchlist-icon" class="material-symbols-outlined text-headline-md" aria-hidden="true">add</span>
+            <span id="watchlist-label" class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Daftar Saya</span>
+          </button>
+          <button id="like-btn" type="button" class="flex flex-col items-center gap-gutter-xs text-on-surface hover:text-primary">
+            <span id="like-icon" class="material-symbols-outlined text-headline-md" aria-hidden="true">thumb_up</span>
+            <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Suka</span>
+          </button>
+          <button type="button" class="flex flex-col items-center gap-gutter-xs text-on-surface hover:text-primary">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">share</span>
+            <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Bagikan</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Episodes Section -->
+      <section aria-label="Daftar episode" class="px-page-margin flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between">
+          <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Episode</h2>
+          <select
+            id="season-select"
+            aria-label="Pilih musim"
+            class="bg-surface-container text-on-surface border border-outline-variant rounded-full px-gutter-md py-gutter-xs font-label text-label-md focus:ring-primary focus:border-primary"
+          >
+            <option value="s1">Musim 1</option>
+            <option value="s2">Musim 2</option>
+          </select>
+        </div>
+
+        <div id="episodes-s1" class="flex flex-col gap-gutter-md">
+          <a
+            href="../pemutar-video/PemutarVideo.html"
+            data-component-id="card-elevated"
+            data-component-type="card"
+            data-component-variant="elevated"
+            class="rounded-md bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-sm transition-colors duration-state-change hover:bg-surface-container-high"
+          >
+            <div class="flex items-center gap-gutter-md">
+              <div class="relative w-28 aspect-video rounded-sm overflow-hidden bg-surface-container-high shrink-0">
+                <img src="../../images/still_pelabuhan_sunda.jpg" alt="Episode 1" class="w-full h-full object-cover" />
+              </div>
+              <div class="flex-1 min-w-0">
+                <h3 class="font-title text-title-md text-on-surface truncate" data-design-text-token="title-md">1. Gudang Nomor Sembilan</h3>
+                <p class="font-label text-label-sm text-on-surface-variant tabular-nums" data-design-text-token="label-sm">48m • Sedang ditonton</p>
+              </div>
+              <span class="material-symbols-outlined text-headline-md text-on-surface-variant shrink-0" aria-hidden="true">download_for_offline</span>
+            </div>
+            <p class="font-body text-body-sm text-on-surface-variant text-pretty" data-design-text-token="body-sm">
+              Penemuan peti kayu berisi rol film tahun 1968 memicu penyelidikan malam di dermaga barat.
+            </p>
+          </a>
+
+          <a
+            href="../pemutar-video/PemutarVideo.html"
+            data-component-id="card-elevated"
+            data-component-type="card"
+            data-component-variant="elevated"
+            class="rounded-md bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-sm transition-colors duration-state-change hover:bg-surface-container-high"
+          >
+            <div class="flex items-center gap-gutter-md">
+              <div class="relative w-28 aspect-video rounded-sm overflow-hidden bg-surface-container-high shrink-0">
+                <img src="../../images/poster_thriller_arsip.jpg" alt="Episode 2" class="w-full h-full object-cover" />
+              </div>
+              <div class="flex-1 min-w-0">
+                <h3 class="font-title text-title-md text-on-surface truncate" data-design-text-token="title-md">2. Proyektor Terakhir</h3>
+                <p class="font-label text-label-sm text-on-surface-variant tabular-nums" data-design-text-token="label-sm">52m</p>
+              </div>
+              <span class="material-symbols-outlined text-headline-md text-on-surface-variant shrink-0" aria-hidden="true">download_for_offline</span>
+            </div>
+            <p class="font-body text-body-sm text-on-surface-variant text-pretty" data-design-text-token="body-sm">
+              Catatan suara tersembunyi di ruang gelap mengungkap nama seorang kolektor misterius.
+            </p>
+          </a>
+        </div>
+
+        <div id="episodes-s2" hidden class="flex flex-col gap-gutter-md">
+          <a
+            href="../pemutar-video/PemutarVideo.html"
+            data-component-id="card-elevated"
+            data-component-type="card"
+            data-component-variant="elevated"
+            class="rounded-md bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-sm transition-colors duration-state-change hover:bg-surface-container-high"
+          >
+            <div class="flex items-center gap-gutter-md">
+              <div class="relative w-28 aspect-video rounded-sm overflow-hidden bg-surface-container-high shrink-0">
+                <img src="../../images/hero_pelabuhan_sunda.jpg" alt="Musim 2 Episode 1" class="w-full h-full object-cover" />
+              </div>
+              <div class="flex-1 min-w-0">
+                <h3 class="font-title text-title-md text-on-surface truncate" data-design-text-token="title-md">1. Kapal Kargo Utara</h3>
+                <p class="font-label text-label-sm text-on-surface-variant tabular-nums" data-design-text-token="label-sm">54m</p>
+              </div>
+              <span class="material-symbols-outlined text-headline-md text-on-surface-variant shrink-0" aria-hidden="true">download_for_offline</span>
+            </div>
+            <p class="font-body text-body-sm text-on-surface-variant text-pretty" data-design-text-token="body-sm">
+              Enam bulan setelah kebakaran arsip, sebuah kapal kargo membawa salinan film yang hilang.
+            </p>
+          </a>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const watchlistBtn = document.getElementById('watchlist-btn');
+    const watchlistIcon = document.getElementById('watchlist-icon');
+    const watchlistLabel = document.getElementById('watchlist-label');
+    let saved = false;
+    watchlistBtn.addEventListener('click', () => {
+      saved = !saved;
+      watchlistIcon.textContent = saved ? 'check' : 'add';
+      watchlistLabel.textContent = saved ? 'Tersimpan' : 'Daftar Saya';
+    });
+
+    const likeBtn = document.getElementById('like-btn');
+    const likeIcon = document.getElementById('like-icon');
+    let liked = false;
+    likeBtn.addEventListener('click', () => {
+      liked = !liked;
+      likeIcon.style.fontVariationSettings = liked ? "'FILL' 1" : "'FILL' 0";
+      likeIcon.classList.toggle('text-accent', liked);
+    });
+
+    const seasonSelect = document.getElementById('season-select');
+    const s1 = document.getElementById('episodes-s1');
+    const s2 = document.getElementById('episodes-s2');
+    seasonSelect.addEventListener('change', (e) => {
+      const isS1 = e.target.value === 's1';
+      s1.hidden = !isS1;
+      s2.hidden = isS1;
+    });
+  </script>
+</body>
+</html>

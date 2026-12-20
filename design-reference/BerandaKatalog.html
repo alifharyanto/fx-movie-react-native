@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LAYAR — Beranda &amp; Katalog Utama</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-screen w-full max-w-[390px] mx-auto bg-surface relative pb-24">
+
+    <!-- Floating Dual-Corner Header Chrome over Hero -->
+    <header class="fixed top-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] z-30 bg-gradient-to-b from-scrim/90 via-scrim/55 to-transparent px-page-margin pt-gutter-lg pb-gutter-lg">
+      <div class="flex items-center justify-between">
+        <a href="../beranda-katalog/BerandaKatalog.html" class="flex items-center gap-gutter-sm">
+          <span class="inline-block w-2 h-5 rounded-sm bg-accent"></span>
+          <span class="font-headline text-headline-md tracking-tight text-on-surface" data-design-text-token="headline-md">LAYAR</span>
+        </a>
+        <div class="flex items-center gap-gutter-sm">
+          <button
+            data-component-id="button-icon"
+            data-component-type="button"
+            data-component-variant="icon"
+            type="button"
+            aria-label="Sambungkan ke TV"
+            class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-container-high text-on-surface border border-outline-variant transition-colors duration-state-change ease-state-change hover:bg-surface-container-highest"
+          >
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">cast</span>
+          </button>
+          <a
+            href="../pencarian-kategori/PencarianKategori.html"
+            aria-label="Cari tayangan"
+            class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-container-high text-on-surface border border-outline-variant transition-colors duration-state-change ease-state-change hover:bg-surface-container-highest"
+          >
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">search</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Category Filter Chips -->
+      <nav aria-label="Filter kategori konten" class="mt-gutter-md flex items-center gap-gutter-sm overflow-x-auto no-scrollbar">
+        <button
+          data-component-id="chip-filter-active"
+          data-component-type="chip"
+          data-component-variant="filter"
+          data-filter="all"
+          aria-pressed="true"
+          type="button"
+          class="filter-chip shrink-0 inline-flex items-center justify-center px-gutter-md py-gutter-xs rounded-full bg-primary text-on-primary font-label text-label-md transition-colors duration-state-change ease-state-change"
+        >
+          <span data-design-text-token="label-md">Semua</span>
+        </button>
+        <button
+          data-component-id="chip-action"
+          data-component-type="chip"
+          data-component-variant="filter"
+          data-filter="film"
+          aria-pressed="false"
+          type="button"
+          class="filter-chip shrink-0 inline-flex items-center justify-center px-gutter-md py-gutter-xs rounded-full bg-surface-container/90 text-on-surface border border-outline-variant font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-surface-container-high"
+        >
+          <span data-design-text-token="label-md">Film &amp; Serial</span>
+        </button>
+        <button
+          data-component-id="chip-action"
+          data-component-type="chip"
+          data-component-variant="filter"
+          data-filter="anime"
+          aria-pressed="false"
+          type="button"
+          class="filter-chip shrink-0 inline-flex items-center justify-center px-gutter-md py-gutter-xs rounded-full bg-surface-container/90 text-on-surface border border-outline-variant font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-surface-container-high"
+        >
+          <span data-design-text-token="label-md">Anime</span>
+        </button>
+        <button
+          data-component-id="chip-action"
+          data-component-type="chip"
+          data-component-variant="filter"
+          data-filter="indie"
+          aria-pressed="false"
+          type="button"
+          class="filter-chip shrink-0 inline-flex items-center justify-center px-gutter-md py-gutter-xs rounded-full bg-surface-container/90 text-on-surface border border-outline-variant font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-surface-container-high"
+        >
+          <span data-design-text-token="label-md">Indie Lokal</span>
+        </button>
+        <button
+          data-component-id="chip-action"
+          data-component-type="chip"
+          data-component-variant="filter"
+          data-filter="anak"
+          aria-pressed="false"
+          type="button"
+          class="filter-chip shrink-0 inline-flex items-center justify-center px-gutter-md py-gutter-xs rounded-full bg-surface-container/90 text-on-surface border border-outline-variant font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-surface-container-high"
+        >
+          <span data-design-text-token="label-md">Keluarga</span>
+        </button>
+      </nav>
+    </header>
+
+    <main class="flex flex-col gap-section">
+      <!-- Featured Cinema Hero Stage -->
+      <section aria-label="Tayangan unggulan" class="relative w-full pt-24 px-page-margin">
+        <div class="relative w-full aspect-[3/4] rounded-lg overflow-hidden border border-outline-variant bg-surface-container">
+          <img
+            src="../../images/hero_pelabuhan_sunda.jpg"
+            alt="Poster utama serial Kabut di Pelabuhan Sunda"
+            class="w-full h-full object-cover"
+          />
+          <div class="absolute inset-0 bg-gradient-to-t from-scrim via-scrim/45 to-transparent"></div>
+
+          <!-- Top-left Premiere Badge -->
+          <div class="absolute top-gutter-lg left-gutter-lg flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-surface-container-lowest/85 border border-outline-variant">
+            <span class="w-1.5 h-1.5 rounded-full bg-accent"></span>
+            <span class="font-label text-label-sm text-on-surface" data-design-text-token="label-sm">LAYAR ORIGINAL</span>
+          </div>
+
+          <!-- Lower-third Title & Primary Actions -->
+          <div class="absolute inset-x-0 bottom-0 p-gutter-lg flex flex-col gap-gutter-md">
+            <div class="flex flex-col gap-gutter-xs">
+              <p class="font-label text-label-md text-on-surface-variant" data-design-text-token="label-md">
+                Misteri Noir • Serial Indonesia • 2025
+              </p>
+              <h1
+                data-component-id="typography-display"
+                data-component-type="typography"
+                data-component-variant="display"
+                data-design-text-token="display-lg-mobile"
+                class="font-display text-display-lg-mobile text-on-surface text-balance"
+              >Kabut di Pelabuhan <span class="italic">Sunda</span></h1>
+            </div>
+
+            <div class="grid grid-cols-2 gap-gutter-md">
+              <a
+                href="../pemutar-video/PemutarVideo.html"
+                data-component-id="button-with-icon"
+                data-component-type="button"
+                data-component-variant="with-icon"
+                class="inline-flex items-center justify-center gap-gutter-sm bg-primary text-on-primary px-gutter-lg py-gutter-md rounded-full font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-primary-container"
+              >
+                <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">play_arrow</span>
+                <span data-design-text-token="label-lg">Putar</span>
+              </a>
+
+              <a
+                href="../detail-film/DetailFilm.html"
+                data-component-id="button-secondary"
+                data-component-type="button"
+                data-component-variant="secondary"
+                class="inline-flex items-center justify-center gap-gutter-sm bg-surface-container-high text-on-surface border border-outline-variant px-gutter-lg py-gutter-md rounded-full font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-surface-container-highest"
+              >
+                <span class="material-symbols-outlined text-headline-md" aria-hidden="true">info</span>
+                <span data-design-text-token="label-lg">Detail</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Continue Watching Shelf -->
+      <section aria-label="Lanjutkan menonton" class="px-page-margin flex flex-col gap-gutter-md" data-category="all film indie">
+        <div class="flex items-center justify-between">
+          <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Lanjutkan Menonton</h2>
+          <span class="font-label text-label-sm text-on-surface-variant tabular-nums" data-design-text-token="label-sm">2 tayangan</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-gutter-md items-stretch">
+          <a
+            href="../pemutar-video/PemutarVideo.html"
+            data-component-id="card-interactive-2"
+            data-component-type="card"
+            data-component-variant="interactive"
+            class="h-full rounded-md bg-surface-container border border-outline-variant overflow-hidden flex flex-col transition-colors duration-state-change ease-state-change hover:bg-surface-container-high"
+          >
+            <div class="relative aspect-video w-full bg-surface-container-high">
+              <img src="../../images/still_pelabuhan_sunda.jpg" alt="Cuplikan Kabut di Pelabuhan Sunda" class="w-full h-full object-cover" />
+              <div class="absolute inset-0 bg-scrim/30 flex items-center justify-center">
+                <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-surface-container-lowest/85 text-on-surface border border-outline-variant">
+                  <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">play_arrow</span>
+                </span>
+              </div>
+            </div>
+            <div class="p-gutter-md flex flex-col gap-gutter-sm flex-1 justify-between">
+              <div>
+                <h3 class="font-title text-title-md text-on-surface truncate" data-design-text-token="title-md">Pelabuhan Sunda</h3>
+                <p class="font-label text-label-sm text-on-surface-variant tabular-nums" data-design-text-token="label-sm">M1:E1 • Sisa 34m</p>
+              </div>
+              <div class="w-full h-1 rounded-full bg-surface-container-highest overflow-hidden">
+                <div class="h-full w-1/3 bg-accent rounded-full"></div>
+              </div>
+            </div>
+          </a>
+
+          <a
+            href="../pemutar-video/PemutarVideo.html"
+            data-component-id="card-interactive-2"
+            data-component-type="card"
+            data-component-variant="interactive"
+            class="h-full rounded-md bg-surface-container border border-outline-variant overflow-hidden flex flex-col transition-colors duration-state-change ease-state-change hover:bg-surface-container-high"
+          >
+            <div class="relative aspect-video w-full bg-surface-container-high">
+              <img src="../../images/poster_indie_senja.jpg" alt="Cuplikan Senja di Lereng Merapi" class="w-full h-full object-cover" />
+              <div class="absolute inset-0 bg-scrim/30 flex items-center justify-center">
+                <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-surface-container-lowest/85 text-on-surface border border-outline-variant">
+                  <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">play_arrow</span>
+                </span>
+              </div>
+            </div>
+            <div class="p-gutter-md flex flex-col gap-gutter-sm flex-1 justify-between">
+              <div>
+                <h3 class="font-title text-title-md text-on-surface truncate" data-design-text-token="title-md">Senja di Merapi</h3>
+                <p class="font-label text-label-sm text-on-surface-variant tabular-nums" data-design-text-token="label-sm">Film • Sisa 19m</p>
+              </div>
+              <div class="w-full h-1 rounded-full bg-surface-container-highest overflow-hidden">
+                <div class="h-full w-3/4 bg-accent rounded-full"></div>
+              </div>
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <!-- Top 10 & Curated Shelves -->
+      <section aria-label="Pilihan Populer" class="flex flex-col gap-gutter-md" data-category="all film anime">
+        <div class="px-page-margin flex items-center justify-between">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="px-gutter-sm py-gutter-xs rounded-sm bg-accent text-on-accent font-label text-label-sm tabular-nums" data-design-text-token="label-sm">TOP 10</span>
+            <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Populer di Indonesia</h2>
+          </div>
+          <a href="../pencarian-kategori/PencarianKategori.html" class="font-label text-label-md text-on-surface-variant hover:text-on-surface" data-design-text-token="label-md">Lihat semua</a>
+        </div>
+
+        <div class="flex items-start gap-gutter-md overflow-x-auto no-scrollbar px-page-margin">
+          <a
+            href="../detail-film/DetailFilm.html"
+            data-component-id="card-interactive"
+            data-component-type="card"
+            data-component-variant="interactive"
+            class="group shrink-0 w-32 flex flex-col gap-gutter-sm"
+          >
+            <div class="relative aspect-[2/3] w-full rounded bg-surface-container overflow-hidden border border-outline-variant">
+              <img src="../../images/poster_anime_langit.jpg" alt="Poster Kurir Langit Neon" class="w-full h-full object-cover transition-transform duration-state-change group-hover:scale-105" />
+              <span class="absolute top-gutter-sm left-gutter-sm px-gutter-sm py-gutter-xs rounded-sm bg-surface-container-lowest/90 text-on-surface font-label text-label-sm tabular-nums" data-design-text-token="label-sm">#1</span>
+            </div>
+            <header>
+              <h3 class="font-title text-title-md text-on-surface truncate" data-design-text-token="title-md">Kurir Langit Neon</h3>
+              <p class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Anime • 2025</p>
+            </header>
+          </a>
+
+          <a
+            href="../detail-film/DetailFilm.html"
+            data-component-id="card-interactive"
+            data-component-type="card"
+            data-component-variant="interactive"
+            class="group shrink-0 w-32 flex flex-col gap-gutter-sm"
+          >
+            <div class="relative aspect-[2/3] w-full rounded bg-surface-container overflow-hidden border border-outline-variant">
+              <img src="../../images/poster_thriller_arsip.jpg" alt="Poster Ruang Arsip 35" class="w-full h-full object-cover transition-transform duration-state-change group-hover:scale-105" />
+              <span class="absolute top-gutter-sm left-gutter-sm px-gutter-sm py-gutter-xs rounded-sm bg-surface-container-lowest/90 text-on-surface font-label text-label-sm tabular-nums" data-design-text-token="label-sm">#2</span>
+            </div>
+            <header>
+              <h3 class="font-title text-title-md text-on-surface truncate" data-design-text-token="title-md">Ruang Arsip 35</h3>
+              <p class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Thriller • 18+</p>
+            </header>
+          </a>
+
+          <a
+            href="../detail-film/DetailFilm.html"
+            data-component-id="card-interactive"
+            data-component-type="card"
+            data-component-variant="interactive"
+            class="group shrink-0 w-32 flex flex-col gap-gutter-sm"
+          >
+            <div class="relative aspect-[2/3] w-full rounded bg-surface-container overflow-hidden border border-outline-variant">
+              <img src="../../images/poster_keluarga_awan.jpg" alt="Poster Penjaga Awan Nusantara" class="w-full h-full object-cover transition-transform duration-state-change group-hover:scale-105" />
+              <span class="absolute top-gutter-sm left-gutter-sm px-gutter-sm py-gutter-xs rounded-sm bg-surface-container-lowest/90 text-on-surface font-label text-label-sm tabular-nums" data-design-text-token="label-sm">#3</span>
+            </div>
+            <header>
+              <h3 class="font-title text-title-md text-on-surface truncate" data-design-text-token="title-md">Penjaga Awan</h3>
+              <p class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Keluarga • SU</p>
+            </header>
+          </a>
+        </div>
+      </section>
+
+      <!-- Anime, Indie & Family Shelf -->
+      <section aria-label="Kurasi Indie dan Keluarga" class="flex flex-col gap-gutter-md" data-category="all indie anak">
+        <div class="px-page-margin flex items-center justify-between">
+          <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Indie Lokal &amp; Keluarga</h2>
+          <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Pilihan Kurator</span>
+        </div>
+
+        <div class="flex items-start gap-gutter-md overflow-x-auto no-scrollbar px-page-margin">
+          <a
+            href="../detail-film/DetailFilm.html"
+            data-component-id="card-interactive"
+            data-component-type="card"
+            data-component-variant="interactive"
+            class="group shrink-0 w-32 flex flex-col gap-gutter-sm"
+          >
+            <div class="aspect-[2/3] w-full rounded bg-surface-container overflow-hidden border border-outline-variant">
+              <img src="../../images/poster_indie_senja.jpg" alt="Poster Senja di Lereng Merapi" class="w-full h-full object-cover transition-transform duration-state-change group-hover:scale-105" />
+            </div>
+            <header>
+              <h3 class="font-title text-title-md text-on-surface truncate" data-design-text-token="title-md">Senja di Merapi</h3>
+              <p class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Indie • 2024</p>
+            </header>
+          </a>
+
+          <a
+            href="../detail-film/DetailFilm.html"
+            data-component-id="card-interactive"
+            data-component-type="card"
+            data-component-variant="interactive"
+            class="group shrink-0 w-32 flex flex-col gap-gutter-sm"
+          >
+            <div class="aspect-[2/3] w-full rounded bg-surface-container overflow-hidden border border-outline-variant">
+              <img src="../../images/poster_keluarga_awan.jpg" alt="Poster Penjaga Awan Nusantara" class="w-full h-full object-cover transition-transform duration-state-change group-hover:scale-105" />
+            </div>
+            <header>
+              <h3 class="font-title text-title-md text-on-surface truncate" data-design-text-token="title-md">Penjaga Awan</h3>
+              <p class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Animasi • SU</p>
+            </header>
+          </a>
+
+          <a
+            href="../detail-film/DetailFilm.html"
+            data-component-id="card-interactive"
+            data-component-type="card"
+            data-component-variant="interactive"
+            class="group shrink-0 w-32 flex flex-col gap-gutter-sm"
+          >
+            <div class="aspect-[2/3] w-full rounded bg-surface-container overflow-hidden border border-outline-variant">
+              <img src="../../images/hero_pelabuhan_sunda.jpg" alt="Poster Kabut di Pelabuhan Sunda" class="w-full h-full object-cover transition-transform duration-state-change group-hover:scale-105" />
+            </div>
+            <header>
+              <h3 class="font-title text-title-md text-on-surface truncate" data-design-text-token="title-md">Pelabuhan Sunda</h3>
+              <p class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Serial • 18+</p>
+            </header>
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <!-- Shared 4-Tab Bottom Navigation Bar -->
+    <nav aria-label="Navigasi utama" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] z-30 bg-surface-container-low/95 border-t border-outline-variant px-gutter-sm py-gutter-sm">
+      <div class="grid grid-cols-4 items-center">
+        <a href="../beranda-katalog/BerandaKatalog.html" aria-current="page" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-primary">
+          <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">home</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Beranda</span>
+        </a>
+        <a href="../pencarian-kategori/PencarianKategori.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-on-surface-variant hover:text-on-surface">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">local_fire_department</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Populer</span>
+        </a>
+        <a href="../pencarian-kategori/PencarianKategori.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-on-surface-variant hover:text-on-surface">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">search</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Cari</span>
+        </a>
+        <a href="../detail-film/DetailFilm.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-on-surface-variant hover:text-on-surface">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">person</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Saya</span>
+        </a>
+      </div>
+    </nav>
+  </div>
+
+  <script>
+    const chips = document.querySelectorAll('.filter-chip');
+    const sections = document.querySelectorAll('main section[data-category]');
+
+    chips.forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const selected = chip.getAttribute('data-filter');
+        chips.forEach((c) => {
+          const isCurrent = c === chip;
+          c.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
+          c.classList.toggle('bg-primary', isCurrent);
+          c.classList.toggle('text-on-primary', isCurrent);
+          c.classList.toggle('bg-surface-container/90', !isCurrent);
+          c.classList.toggle('text-on-surface', !isCurrent);
+          c.classList.toggle('border', !isCurrent);
+          c.classList.toggle('border-outline-variant', !isCurrent);
+        });
+        sections.forEach((sec) => {
+          const cats = sec.getAttribute('data-category').split(' ');
+          sec.hidden = selected !== 'all' && !cats.includes(selected);
+        });
+      });
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,230 @@
+import { create } from 'zustand';
+import {
+  apiDelete,
+  apiGet,
+  apiPatch,
+  apiPost,
+  clearAuthTokens,
+  getStoredAccessToken,
+  getStoredRefreshToken,
+  saveAuthTokens,
+  setAuthExpiredHandler,
+} from '@/services/api';
+import type { UserProfile } from '@/types';
+
+interface BackendUserPayload {
+  id: string;
+  email: string;
+  fullName: string;
+  avatarUrl?: string | null;
+  hasPassword?: boolean;
+  hasGoogleLinked?: boolean;
+  timezone: string;
+}
+
+export interface OtpChallengeResponse {
+  requiresOtp?: boolean;
+  challengeId: string;
+  emailMasked: string;
+  expiresIn: number;
+  deliveryChannel?: 'smtp' | 'resend' | 'console';
+}
+
+function mapUser(u: BackendUserPayload): UserProfile {
+  return {
+    id: u.id,
+    name: u.fullName,
+    email: u.email,
+    avatarUrl: u.avatarUrl ?? null,
+    hasPassword: u.hasPassword,
+    hasGoogleLinked: u.hasGoogleLinked,
+    timezone: u.timezone || 'Asia/Jakarta',
+  };
+}
+
+const EMPTY_USER: UserProfile = {
+  id: '',
+  name: 'Pengguna',
+  email: '',
+  timezone: 'Asia/Jakarta',
+};
+
+interface AuthState {
+  isHydrated: boolean;
+  isAuthenticated: boolean;
+  user: UserProfile;
+
+  hydrateAuth: () => Promise<void>;
+  requestLoginOtp: (email: string, password: string) => Promise<OtpChallengeResponse>;
+  verifyLoginOtp: (challengeId: string, code: string) => Promise<void>;
+  registerWithEmail: (fullName: string, email: string, password: string) => Promise<void>;
+  requestEmailChangeOtp: (
+    newEmail: string,
+    currentPassword: string,
+  ) => Promise<OtpChallengeResponse>;
+  confirmEmailChangeOtp: (challengeId: string, code: string) => Promise<void>;
+  requestPasswordChangeOtp: (
+    currentPassword: string,
+    newPassword: string,
+  ) => Promise<OtpChallengeResponse>;
+  requestForgotPasswordOtp: (newPassword: string) => Promise<OtpChallengeResponse>;
+  confirmPasswordChangeOtp: (challengeId: string, code: string) => Promise<string>;
+  deleteAccount: (payload: { password?: string; confirm?: string }) => Promise<void>;
+  updateProfileName: (fullName: string) => Promise<void>;
+  refreshProfile: () => Promise<void>;
+  logoutSession: () => Promise<void>;
+}
+
+export const useAuthStore = create<AuthState>((set) => ({
+  isHydrated: false,
+  isAuthenticated: false,
+  user: EMPTY_USER,
+
+  hydrateAuth: async () => {
+    setAuthExpiredHandler(() => {
+      set({
+        isAuthenticated: false,
+        user: EMPTY_USER,
+      });
+    });
+
+    try {
+      const [accessToken, refreshToken] = await Promise.all([
+        getStoredAccessToken(),
+        getStoredRefreshToken(),
+      ]);
+
+      if (accessToken || refreshToken) {
+        const { data } = await apiGet<{ user: BackendUserPayload }>('/users/me');
+        set({
+          isAuthenticated: true,
+          user: mapUser(data.user),
+        });
+      }
+    } catch {
+      await clearAuthTokens();
+      set({
+        isAuthenticated: false,
+        user: EMPTY_USER,
+      });
+    } finally {
+      set({ isHydrated: true });
+    }
+  },
+
+  requestLoginOtp: async (email, password) => {
+    const { data } = await apiPost<OtpChallengeResponse>(
+      '/auth/otp/login/request',
+      { email, password },
+      { auth: false },
+    );
+    return data;
+  },
+
+  verifyLoginOtp: async (challengeId, code) => {
+    const { data } = await apiPost<{
+      user: BackendUserPayload;
+      accessToken: string;
+      refreshToken: string;
+    }>('/auth/otp/login/verify', { challengeId, code }, { auth: false });
+
+    await saveAuthTokens(data.accessToken, data.refreshToken);
+    set({
+      isAuthenticated: true,
+      user: mapUser(data.user),
+    });
+  },
+
+  registerWithEmail: async (fullName, email, password) => {
+    const { data } = await apiPost<{
+      user: BackendUserPayload;
+      accessToken: string;
+      refreshToken: string;
+    }>('/auth/register', { fullName, email, password }, { auth: false });
+
+    await saveAuthTokens(data.accessToken, data.refreshToken);
+    set({
+      isAuthenticated: true,
+      user: mapUser(data.user),
+    });
+  },
+
+  requestEmailChangeOtp: async (newEmail, currentPassword) => {
+    const { data } = await apiPost<OtpChallengeResponse>(
+      '/users/me/email/request-otp',
+      { newEmail, currentPassword },
+    );
+    return data;
+  },
+
+  confirmEmailChangeOtp: async (challengeId, code) => {
+    const { data } = await apiPost<{ user: BackendUserPayload }>(
+      '/users/me/email/confirm-otp',
+      { challengeId, code },
+    );
+    set({ user: mapUser(data.user) });
+  },
+
+  requestPasswordChangeOtp: async (currentPassword, newPassword) => {
+    const { data } = await apiPost<OtpChallengeResponse>(
+      '/users/me/password/request-otp',
+      { currentPassword, newPassword },
+    );
+    return data;
+  },
+
+  requestForgotPasswordOtp: async (newPassword) => {
+    const { data } = await apiPost<OtpChallengeResponse>(
+      '/users/me/password/forgot-otp',
+      { newPassword },
+    );
+    return data;
+  },
+
+  confirmPasswordChangeOtp: async (challengeId, code) => {
+    const { data } = await apiPost<{ message: string }>(
+      '/users/me/password/confirm-otp',
+      { challengeId, code },
+    );
+    return data.message;
+  },
+
+  deleteAccount: async (payload) => {
+    await apiDelete('/users/me', payload);
+    await clearAuthTokens();
+    set({
+      isAuthenticated: false,
+      user: EMPTY_USER,
+    });
+  },
+
+  updateProfileName: async (fullName) => {
+    const trimmed = fullName.trim();
+    if (!trimmed) return;
+    const { data } = await apiPatch<{ user: BackendUserPayload }>('/users/me', {
+      fullName: trimmed,
+    });
+    set({ user: mapUser(data.user) });
+  },
+
+  refreshProfile: async () => {
+    const { data } = await apiGet<{ user: BackendUserPayload }>('/users/me');
+    set({ user: mapUser(data.user) });
+  },
+
+  logoutSession: async () => {
+    try {
+      const refreshToken = await getStoredRefreshToken();
+      if (refreshToken) {
+        await apiPost('/auth/logout', { refreshToken }, { auth: false });
+      }
+    } catch {
+      // Tetap bersihkan sesi lokal walau jaringan gagal
+    }
+    await clearAuthTokens();
+    set({
+      isAuthenticated: false,
+      user: EMPTY_USER,
+    });
+  },
+}));

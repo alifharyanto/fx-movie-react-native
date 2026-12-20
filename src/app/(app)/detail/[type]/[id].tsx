@@ -1,0 +1,880 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router, useLocalSearchParams } from 'expo-router';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Chip } from '@/components/ui/Chip';
+import { IconButton } from '@/components/ui/IconButton';
+import { LiquidGlass } from '@/components/ui/LiquidGlass';
+import { MediaImage } from '@/components/ui/MediaImage';
+import { SAMPLE_CATALOG } from '@/constants/sampleCatalog';
+import { Colors, Radii, Spacing, Typography } from '@/constants/theme';
+import { useIsOnline } from '@/hooks/useIsOnline';
+import {
+  fetchTmdbDetail,
+  fetchTmdbSeasonEpisodes,
+  formatRuntimeMinutes,
+} from '@/services/tmdb';
+import { getSavedStartTime } from '@/services/vidlink';
+import { useMediaStore } from '@/store/mediaStore';
+import { useT, useThemePalette } from '@/store/settingsStore';
+import type { EpisodeItem, MediaDetail, MediaItem, MediaType } from '@/types';
+
+export default function DetailScreen() {
+  const insets = useSafeAreaInsets();
+  const t = useT();
+  const palette = useThemePalette();
+  const isOnline = useIsOnline();
+  const params = useLocalSearchParams<{
+    type: string;
+    id: string;
+    title?: string;
+    malId?: string;
+  }>();
+
+  const mediaType: MediaType =
+    params.type === 'tv' ? 'tv' : params.type === 'anime' ? 'anime' : 'movie';
+  const numericId = Number(params.id) || 0;
+  const malId = params.malId
+    ? Number(params.malId)
+    : mediaType === 'anime'
+      ? numericId
+      : undefined;
+
+  const isEpisodic = mediaType === 'tv' || mediaType === 'anime';
+
+  const progressMap = useMediaStore((s) => s.progressMap);
+  const watchlist = useMediaStore((s) => s.watchlist);
+  const likedKeys = useMediaStore((s) => s.likedKeys);
+  const trending = useMediaStore((s) => s.trending);
+  const toggleWatchlist = useMediaStore((s) => s.toggleWatchlist);
+  const toggleLike = useMediaStore((s) => s.toggleLike);
+
+  const [detail, setDetail] = useState<MediaDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [selectedSeason, setSelectedSeason] = useState(1);
+  const [episodes, setEpisodes] = useState<EpisodeItem[]>([]);
+  const [loadingEpisodes, setLoadingEpisodes] = useState(false);
+  const [castModalOpen, setCastModalOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<'episodes' | 'similar'>(
+    isEpisodic ? 'episodes' : 'similar',
+  );
+
+  useEffect(() => {
+    setActiveTab(isEpisodic ? 'episodes' : 'similar');
+  }, [isEpisodic, numericId]);
+
+  const savedInWatchlist = watchlist.some(
+    (x) => x.id === numericId && x.mediaType === mediaType,
+  );
+  const isLiked = likedKeys.includes(`${mediaType}:${numericId}`);
+  const progressEntry = progressMap[String(malId ?? numericId)];
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      setLoading(true);
+      const fallbackSample = SAMPLE_CATALOG.find(
+        (x) => x.id === numericId && x.mediaType === mediaType,
+      );
+
+      if (mediaType === 'anime') {
+        if (active) {
+          setDetail(
+            fallbackSample
+              ? {
+                  ...fallbackSample,
+                  genres: [],
+                  cast: [],
+                  directors: [],
+                  videos: [],
+                  seasons: [{ id: 1, seasonNumber: 1, name: `${t.detail.season} 1`, episodeCount: 12 }],
+                  recommendations: trending.filter((x) => x.id !== numericId).slice(0, 12),
+                  available: true,
+                }
+              : null,
+          );
+          setLoading(false);
+        }
+        return;
+      }
+
+      try {
+        const fetched = await fetchTmdbDetail(mediaType, numericId);
+        if (active) {
+          setDetail(fetched);
+          if (fetched.seasons.length > 0) {
+            setSelectedSeason(fetched.seasons[0].seasonNumber);
+          }
+        }
+      } catch {
+        if (active) {
+          const base = fallbackSample ?? trending.find((x) => x.id === numericId);
+          setDetail(
+            base
+              ? {
+                  ...base,
+                  genres: [],
+                  cast: [],
+                  directors: [],
+                  videos: [],
+                  seasons:
+                    mediaType === 'tv'
+                      ? [{ id: 1, seasonNumber: 1, name: `${t.detail.season} 1`, episodeCount: 8 }]
+                      : [],
+                  recommendations: trending.filter((x) => x.id !== numericId).slice(0, 12),
+                  available: true,
+                }
+              : null,
+          );
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [mediaType, numericId, malId, trending, t.detail.season]);
+
+  useEffect(() => {
+    if (mediaType !== 'tv' || !detail) return;
+    let active = true;
+    setLoadingEpisodes(true);
+    fetchTmdbSeasonEpisodes(numericId, selectedSeason)
+      .then((list) => {
+        if (active) setEpisodes(list);
+      })
+      .catch(() => {
+        if (active) setEpisodes([]);
+      })
+      .finally(() => {
+        if (active) setLoadingEpisodes(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [mediaType, numericId, selectedSeason, detail]);
+
+  const isAvailable = detail?.available !== false;
+  const canPlay = isAvailable && isOnline;
+  const ageRating = detail?.adult ? '18+' : '13+';
+  const resumeSeason = Number(progressEntry?.last_season_watched) || selectedSeason || 1;
+  const resumeEpisode = Number(progressEntry?.last_episode_watched) || 1;
+
+  const openPlayer = (opts?: {
+    season?: number;
+    episode?: number;
+    trailerKey?: string;
+    trailerTitle?: string;
+  }) => {
+    if (!detail || !canPlay) return;
+    const targetSeason = opts?.season ?? (mediaType === 'tv' ? resumeSeason : 1);
+    const targetEpisode = opts?.episode ?? (isEpisodic ? resumeEpisode : 1);
+    const savedStart = getSavedStartTime(
+      progressMap,
+      mediaType,
+      malId ?? detail.id,
+      targetSeason,
+      targetEpisode,
+    );
+    router.push({
+      pathname: '/player/[type]/[id]',
+      params: {
+        type: mediaType,
+        id: String(malId ?? detail.id),
+        title: opts?.trailerTitle ?? detail.title,
+        season: String(targetSeason),
+        episode: String(targetEpisode),
+        startAt: savedStart ? String(savedStart) : '',
+        posterPath: detail.posterPath ?? '',
+        backdropPath: detail.backdropPath ?? '',
+        trailerKey: opts?.trailerKey ?? '',
+        ageRating,
+        fromDetail: '1',
+      },
+    });
+  };
+
+  const openSimilar = (item: MediaItem) => {
+    router.push({
+      pathname: '/detail/[type]/[id]',
+      params: {
+        type: item.mediaType,
+        id: String(item.id),
+        title: item.title,
+        malId: item.malId ? String(item.malId) : undefined,
+      },
+    });
+  };
+
+  const runtimeLabel = formatRuntimeMinutes(detail?.runtime);
+  const similarItems = useMemo(() => {
+    const recs = detail?.recommendations ?? [];
+    if (recs.length > 0) return recs.slice(0, 12);
+    return trending.filter((x) => x.id !== numericId).slice(0, 12);
+  }, [detail?.recommendations, trending, numericId]);
+
+  const castPreview = useMemo(() => {
+    if (!detail?.cast.length) return '';
+    return (
+      detail.cast
+        .slice(0, 3)
+        .map((c) => c.name)
+        .join(', ') + (detail.cast.length > 3 ? '...' : '')
+    );
+  }, [detail?.cast]);
+
+  const episodeCountText = useMemo(() => {
+    if (mediaType === 'tv') {
+      if (detail?.numberOfEpisodes) return `${detail.numberOfEpisodes} ${t.detail.episodeLabel}`;
+      if (detail?.numberOfSeasons) return `${detail.numberOfSeasons} ${t.detail.season}`;
+    }
+    return runtimeLabel || '';
+  }, [mediaType, detail?.numberOfEpisodes, detail?.numberOfSeasons, runtimeLabel, t]);
+
+  return (
+    <View style={[styles.root, { backgroundColor: palette.surfaceDim }]}>
+      <View
+        style={[
+          styles.headerBar,
+          { paddingTop: insets.top + 6, backgroundColor: palette.surfaceDim },
+        ]}
+      >
+        <IconButton
+          icon="arrow-back"
+          accessibilityLabel="Back"
+          variant="ghost"
+          size={40}
+          iconSize={24}
+          onPress={() => router.back()}
+        />
+      </View>
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 24 }}
+      >
+        {/* Preview Stage 16:9 — TANPA tombol play bila film tidak tersedia di Vidlink */}
+        <Pressable
+          disabled={!canPlay}
+          onPress={() => openPlayer()}
+          style={styles.previewStage}
+        >
+          <MediaImage
+            path={detail?.backdropPath || detail?.posterPath}
+            size="w1280"
+            title={detail?.title ?? params.title}
+          />
+          {canPlay ? (
+            <View style={styles.previewDim}>
+              <LiquidGlass
+                borderRadius={Radii.full}
+                intensity={45}
+                style={styles.playOverlayCircle}
+              >
+                <Ionicons name="play" size={26} color="#FFFFFF" style={{ marginLeft: 3 }} />
+              </LiquidGlass>
+            </View>
+          ) : null}
+        </Pressable>
+
+        {loading && !detail ? (
+          <View style={styles.loadingWrap}>
+            <ActivityIndicator size="large" color={Colors.accent} />
+          </View>
+        ) : detail ? (
+          <View style={styles.content}>
+            <Text style={[styles.title, { color: palette.onSurface }]}>
+              {detail.title}
+            </Text>
+
+            <View style={styles.metaRow}>
+              <Text style={[Typography.labelMd, { color: palette.onSurfaceVariant }]}>
+                {detail.year}
+              </Text>
+              <View style={styles.metaPill}>
+                <Text style={styles.metaPillText}>{ageRating}</Text>
+              </View>
+              {episodeCountText ? (
+                <Text style={[Typography.labelMd, { color: palette.onSurfaceVariant }]}>
+                  {episodeCountText}
+                </Text>
+              ) : null}
+              <View style={styles.hdBadge}>
+                <Text style={styles.hdBadgeText}>HD</Text>
+              </View>
+              {detail.voteAverage > 0 ? (
+                <Text style={[Typography.labelMd, { color: Colors.warning }]}>
+                  ★ {detail.voteAverage.toFixed(1)}
+                </Text>
+              ) : null}
+            </View>
+
+            {/* Primary CTA: Putar / Belum Tersedia / Offline */}
+            {canPlay ? (
+              <Pressable
+                onPress={() => openPlayer()}
+                style={({ pressed }) => [
+                  styles.playButton,
+                  { backgroundColor: palette.primary },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Ionicons name="play" size={20} color={palette.onPrimary} />
+                <Text style={[styles.playButtonText, { color: palette.onPrimary }]}>
+                  {mediaType === 'tv' && progressEntry?.last_episode_watched
+                    ? `${t.detail.continuePrefix} S${resumeSeason}: E${resumeEpisode}`
+                    : t.detail.play}
+                </Text>
+              </Pressable>
+            ) : (
+              <View style={styles.unavailableWrap}>
+                <View style={styles.unavailableButton}>
+                  <Ionicons
+                    name={!isOnline ? 'cloud-offline-outline' : 'time-outline'}
+                    size={18}
+                    color="#9CA3AF"
+                  />
+                  <Text style={styles.unavailableButtonText}>
+                    {!isOnline ? 'Offline — Tidak Bisa Diputar' : t.detail.unavailable}
+                  </Text>
+                </View>
+                <Text style={[Typography.bodySm, { color: palette.onSurfaceVariant }]}>
+                  {!isOnline
+                    ? 'Sambungkan internet untuk memutar film. Poster tetap tampil dari cache.'
+                    : detail.unavailableReason === 'unreleased'
+                      ? t.detail.unreleasedNote
+                      : t.detail.notFoundNote}
+                </Text>
+              </View>
+            )}
+
+            <Text style={[Typography.bodyMd, { color: palette.onSurface, lineHeight: 20 }]}>
+              {detail.overview}
+            </Text>
+
+            {/* Dibintangi -> Tap membuka Modal Full Cast seperti screenshot Netflix */}
+            {castPreview ? (
+              <Pressable onPress={() => setCastModalOpen(true)}>
+                <Text style={[Typography.bodySm, { color: palette.onSurfaceVariant, lineHeight: 18 }]}>
+                  <Text style={{ color: palette.onSurface, fontWeight: '600' }}>
+                    {t.detail.starring}{' '}
+                  </Text>
+                  {castPreview}{' '}
+                  <Text style={{ color: palette.onSurface, fontWeight: '700' }}>
+                    {t.detail.more}
+                  </Text>
+                </Text>
+              </Pressable>
+            ) : null}
+
+            {/* Action Row: Daftar Saya & Suka */}
+            <View style={styles.actionsRow}>
+              <Pressable
+                onPress={() => toggleWatchlist(detail)}
+                style={({ pressed }) => [styles.actionItem, pressed && styles.pressed]}
+              >
+                <Ionicons
+                  name={savedInWatchlist ? 'checkmark' : 'add'}
+                  size={26}
+                  color={savedInWatchlist ? Colors.accent : palette.onSurface}
+                />
+                <Text style={[styles.actionLabel, { color: palette.onSurfaceVariant }]}>
+                  {savedInWatchlist ? t.detail.saved : t.detail.myList}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() => toggleLike(mediaType, numericId)}
+                style={({ pressed }) => [styles.actionItem, pressed && styles.pressed]}
+              >
+                <Ionicons
+                  name={isLiked ? 'thumbs-up' : 'thumbs-up-outline'}
+                  size={24}
+                  color={isLiked ? Colors.accent : palette.onSurface}
+                />
+                <Text style={[styles.actionLabel, { color: palette.onSurfaceVariant }]}>
+                  {isLiked ? t.detail.liked : t.detail.like}
+                </Text>
+              </Pressable>
+            </View>
+
+            {/* Tabs Bar */}
+            <View style={[styles.tabsHeader, { borderTopColor: palette.outlineVariant }]}>
+              {isEpisodic ? (
+                <Pressable onPress={() => setActiveTab('episodes')} style={styles.tabBtn}>
+                  <View
+                    style={[
+                      styles.tabTopIndicator,
+                      activeTab === 'episodes' && styles.tabTopIndicatorActive,
+                    ]}
+                  />
+                  <Text
+                    style={[
+                      styles.tabLabel,
+                      {
+                        color:
+                          activeTab === 'episodes'
+                            ? palette.onSurface
+                            : palette.onSurfaceVariant,
+                      },
+                    ]}
+                  >
+                    {t.detail.episodes}
+                  </Text>
+                </Pressable>
+              ) : null}
+
+              <Pressable onPress={() => setActiveTab('similar')} style={styles.tabBtn}>
+                <View
+                  style={[
+                    styles.tabTopIndicator,
+                    activeTab === 'similar' && styles.tabTopIndicatorActive,
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.tabLabel,
+                    {
+                      color:
+                        activeTab === 'similar'
+                          ? palette.onSurface
+                          : palette.onSurfaceVariant,
+                    },
+                  ]}
+                >
+                  {t.detail.moreLikeThis}
+                </Text>
+              </Pressable>
+            </View>
+
+            {isEpisodic && activeTab === 'episodes' ? (
+              <View style={styles.episodesBody}>
+                <View style={styles.episodeSeriesHeader}>
+                  <Text style={[Typography.titleMd, { color: palette.onSurface }]}>
+                    {detail.title}
+                  </Text>
+                  {detail.seasons.length > 1 ? (
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.seasonChips}
+                    >
+                      {detail.seasons.map((s) => (
+                        <Chip
+                          key={s.id}
+                          label={s.name}
+                          active={selectedSeason === s.seasonNumber}
+                          onPress={() => setSelectedSeason(s.seasonNumber)}
+                        />
+                      ))}
+                    </ScrollView>
+                  ) : null}
+                </View>
+
+                {loadingEpisodes ? (
+                  <ActivityIndicator size="small" color={Colors.accent} style={{ padding: 20 }} />
+                ) : (
+                  <View style={styles.episodeList}>
+                    {episodes.map((ep) => (
+                      <Pressable
+                        key={ep.id}
+                        disabled={!canPlay}
+                        onPress={() =>
+                          openPlayer({ season: ep.seasonNumber, episode: ep.episodeNumber })
+                        }
+                        style={({ pressed }) => [
+                          styles.episodeRow,
+                          !canPlay && { opacity: 0.55 },
+                          pressed && canPlay && styles.pressed,
+                        ]}
+                      >
+                        <View style={styles.epTop}>
+                          <View style={styles.epThumb}>
+                            <MediaImage
+                              path={ep.stillPath || detail.backdropPath || detail.posterPath}
+                              size="w342"
+                              title={`Ep ${ep.episodeNumber}`}
+                            />
+                            {canPlay ? (
+                              <View style={styles.epThumbPlay}>
+                                <View style={styles.epPlayCircle}>
+                                  <Ionicons
+                                    name="play"
+                                    size={16}
+                                    color="#FFFFFF"
+                                    style={{ marginLeft: 2 }}
+                                  />
+                                </View>
+                              </View>
+                            ) : null}
+                          </View>
+
+                          <View style={styles.epMeta}>
+                            <Text
+                              style={[Typography.titleMd, { color: palette.onSurface }]}
+                              numberOfLines={2}
+                            >
+                              {ep.episodeNumber}. {ep.name}
+                            </Text>
+                            <Text
+                              style={[
+                                Typography.labelSm,
+                                { color: palette.onSurfaceVariant },
+                              ]}
+                            >
+                              {ep.runtime ? `${ep.runtime}m` : `Episode ${ep.episodeNumber}`}
+                            </Text>
+                          </View>
+                        </View>
+
+                        {ep.overview ? (
+                          <Text
+                            style={[
+                              Typography.bodySm,
+                              { color: palette.onSurfaceVariant, lineHeight: 18 },
+                            ]}
+                          >
+                            {ep.overview}
+                          </Text>
+                        ) : null}
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
+              </View>
+            ) : (
+              <View style={styles.similarGrid}>
+                {similarItems.map((item) => (
+                  <Pressable
+                    key={`${item.mediaType}-${item.id}`}
+                    onPress={() => openSimilar(item)}
+                    style={({ pressed }) => [styles.similarCard, pressed && styles.pressed]}
+                  >
+                    <View style={styles.similarPoster}>
+                      <MediaImage
+                        path={item.posterPath || item.backdropPath}
+                        size="w342"
+                        title={item.title}
+                      />
+                    </View>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+          </View>
+        ) : null}
+      </ScrollView>
+
+      {/* Full-Screen Cast Modal — 100% solid tanpa opacity tembus & full sampai bawah */}
+      <Modal
+        visible={castModalOpen}
+        animationType="slide"
+        transparent={false}
+        presentationStyle="fullScreen"
+        statusBarTranslucent
+        onRequestClose={() => setCastModalOpen(false)}
+      >
+        <View style={styles.castModalOverlay}>
+          <View
+            style={[
+              styles.castModalHeader,
+              { paddingTop: Math.max(insets.top, 20) + 12 },
+            ]}
+          >
+            <View style={{ width: 40 }} />
+            <Text
+              style={[Typography.headlineMd, styles.castModalTitle]}
+              numberOfLines={1}
+            >
+              {detail?.title ?? ''}
+            </Text>
+            <Pressable
+              onPress={() => setCastModalOpen(false)}
+              hitSlop={10}
+              accessibilityLabel="Close"
+              style={styles.castCloseBtn}
+            >
+              <Ionicons name="close" size={22} color="#FFFFFF" />
+            </Pressable>
+          </View>
+
+          <ScrollView
+            style={{ flex: 1 }}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={[
+              styles.castModalBody,
+              { paddingBottom: Math.max(insets.bottom, 24) + 56 },
+            ]}
+          >
+            <Text style={styles.castModalHeading}>{t.detail.castTitle}</Text>
+            {(detail?.cast ?? []).map((actor) => (
+              <Text key={actor.id} style={styles.castActorName}>
+                {actor.name}
+              </Text>
+            ))}
+          </ScrollView>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  headerBar: {
+    paddingHorizontal: Spacing.gutterSm,
+    paddingBottom: Spacing.gutterXs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  previewStage: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    backgroundColor: '#121218',
+    overflow: 'hidden',
+  },
+  previewDim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0,0,0,0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  playOverlayCircle: {
+    width: 56,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadingWrap: {
+    padding: 48,
+    alignItems: 'center',
+  },
+  content: {
+    paddingHorizontal: Spacing.pageMargin,
+    paddingTop: Spacing.gutterMd,
+    gap: Spacing.gutterMd,
+  },
+  title: {
+    fontSize: 26,
+    lineHeight: 32,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  metaPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 3,
+    backgroundColor: '#2C2C36',
+  },
+  metaPillText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#D1D5DB',
+  },
+  hdBadge: {
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 3,
+    borderWidth: 1,
+    borderColor: '#6E727B',
+  },
+  hdBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#D1D5DB',
+    letterSpacing: 0.4,
+  },
+  playButton: {
+    marginTop: 4,
+    width: '100%',
+    height: 46,
+    borderRadius: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  playButtonText: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  unavailableWrap: {
+    marginTop: 4,
+    gap: 6,
+  },
+  unavailableButton: {
+    width: '100%',
+    height: 46,
+    borderRadius: 6,
+    backgroundColor: '#22222B',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  unavailableButtonText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#A0A4AB',
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 32,
+    paddingTop: 8,
+    paddingBottom: 6,
+  },
+  actionItem: {
+    alignItems: 'center',
+    gap: 5,
+    minWidth: 72,
+  },
+  actionLabel: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  pressed: { opacity: 0.78 },
+  tabsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 24,
+    borderTopWidth: 1,
+    marginTop: 4,
+  },
+  tabBtn: { paddingBottom: 10 },
+  tabTopIndicator: {
+    height: 3.5,
+    width: '100%',
+    backgroundColor: 'transparent',
+    marginBottom: 10,
+  },
+  tabTopIndicatorActive: { backgroundColor: '#E50914' },
+  tabLabel: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  episodesBody: { gap: Spacing.gutterLg },
+  episodeSeriesHeader: { gap: Spacing.gutterSm },
+  seasonChips: { gap: Spacing.gutterSm },
+  episodeList: { gap: 22 },
+  episodeRow: { gap: 8 },
+  epTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  epThumb: {
+    width: 132,
+    aspectRatio: 16 / 9,
+    borderRadius: 6,
+    overflow: 'hidden',
+    backgroundColor: '#18181F',
+  },
+  epThumbPlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0,0,0,0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  epPlayCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: Radii.full,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  epMeta: {
+    flex: 1,
+    gap: 3,
+  },
+  similarGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingTop: 4,
+  },
+  similarCard: { width: '31.7%' },
+  similarPoster: {
+    width: '100%',
+    aspectRatio: 2 / 3,
+    borderRadius: 6,
+    overflow: 'hidden',
+    backgroundColor: '#18181F',
+  },
+  castModalOverlay: {
+    flex: 1,
+    backgroundColor: '#141416',
+  },
+  castModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.pageMargin,
+    paddingBottom: Spacing.gutterMd,
+    backgroundColor: '#141416',
+  },
+  castModalTitle: {
+    flex: 1,
+    textAlign: 'center',
+    color: '#FFFFFF',
+    marginHorizontal: Spacing.gutterSm,
+  },
+  castCloseBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 9999,
+    backgroundColor: '#2A2A30',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  castModalBody: {
+    alignItems: 'center',
+    paddingHorizontal: Spacing.gutterXl,
+    paddingTop: Spacing.gutterMd,
+    gap: 18,
+  },
+  castModalHeading: {
+    fontSize: 19,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    marginBottom: 4,
+  },
+  castActorName: {
+    fontSize: 17,
+    fontWeight: '400',
+    color: '#B5B5BC',
+    textAlign: 'center',
+  },
+});
