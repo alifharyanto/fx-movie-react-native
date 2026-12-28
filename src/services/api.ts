@@ -9,6 +9,12 @@ let memoryAccessToken: string | null = null;
 let memoryRefreshToken: string | null = null;
 let refreshInFlight: Promise<string | null> | null = null;
 let onAuthExpiredCallback: (() => void) | null = null;
+let onAccountBannedCallback:
+  | ((
+      reason: string | null,
+      meta?: { status?: string | null; durationText?: string | null; expiresAt?: string | null },
+    ) => void)
+  | null = null;
 
 export class ApiError extends Error {
   public readonly status: number;
@@ -31,6 +37,17 @@ export class ApiError extends Error {
 
 export function setAuthExpiredHandler(cb: (() => void) | null): void {
   onAuthExpiredCallback = cb;
+}
+
+export function setAccountBannedHandler(
+  cb:
+    | ((
+        reason: string | null,
+        meta?: { status?: string | null; durationText?: string | null; expiresAt?: string | null },
+      ) => void)
+    | null,
+): void {
+  onAccountBannedCallback = cb;
 }
 
 async function readStorageItem(key: string): Promise<string | null> {
@@ -164,10 +181,10 @@ async function refreshAccessTokenSingleFlight(): Promise<string | null> {
 }
 
 async function requestJson<T>(
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   path: string,
   body?: unknown,
-  options?: { auth?: boolean; retryOn401?: boolean },
+  options?: { auth?: boolean; retryOn401?: boolean; timeoutMs?: number },
 ): Promise<{ data: T; meta?: Record<string, unknown> }> {
   const useAuth = options?.auth !== false;
   const allowRetry = options?.retryOn401 !== false;
@@ -180,6 +197,7 @@ async function requestJson<T>(
       method,
       headers: buildHeaders(token, hasBody),
       body: hasBody ? JSON.stringify(body) : undefined,
+      timeoutMs: options?.timeoutMs,
     });
   } catch (err) {
     const isTimeout = err instanceof Error && err.name === 'AbortError';
@@ -218,6 +236,13 @@ async function requestJson<T>(
   }
 
   if (!res.ok || !parsed.success) {
+    if (res.status === 403 && parsed.error?.code === 'ACCOUNT_BANNED') {
+      const reasonFromDetails = parsed.error?.details?.reason?.[0] ?? null;
+      const status = parsed.error?.details?.status?.[0] ?? null;
+      const durationText = parsed.error?.details?.duration?.[0] ?? null;
+      const expiresAt = parsed.error?.details?.expiresAt?.[0] ?? null;
+      onAccountBannedCallback?.(reasonFromDetails, { status, durationText, expiresAt });
+    }
     throw new ApiError(
       res.status,
       parsed.error?.code ?? 'REQUEST_FAILED',
@@ -238,14 +263,20 @@ export const apiGet = <T,>(path: string, options?: { auth?: boolean }) =>
 export const apiPost = <T,>(
   path: string,
   body?: unknown,
-  options?: { auth?: boolean },
+  options?: { auth?: boolean; timeoutMs?: number },
 ) => requestJson<T>('POST', path, body, options);
 
 export const apiPatch = <T,>(
   path: string,
   body?: unknown,
-  options?: { auth?: boolean },
+  options?: { auth?: boolean; timeoutMs?: number },
 ) => requestJson<T>('PATCH', path, body, options);
+
+export const apiPut = <T,>(
+  path: string,
+  body?: unknown,
+  options?: { auth?: boolean },
+) => requestJson<T>('PUT', path, body, options);
 
 export const apiDelete = <T,>(
   path: string,

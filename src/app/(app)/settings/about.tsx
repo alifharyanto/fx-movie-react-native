@@ -1,17 +1,46 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LayarLogo } from '@/components/ui/LayarLogo';
-import { APP_INFO, getAppInformationRows } from '@/lib/information';
+import {
+  APP_INFO,
+  type AppInfoConfig,
+  type AppInfoRow,
+  getAppInformationRows,
+} from '@/lib/information';
+import { apiGet } from '@/services/api';
 import { useSettingsStore, useThemePalette } from '@/store/settingsStore';
 
 export default function AboutAppScreen() {
   const language = useSettingsStore((s) => s.language);
   const theme = useSettingsStore((s) => s.theme);
   const palette = useThemePalette();
-  const rows = getAppInformationRows(language);
+
+  const [info, setInfo] = useState<AppInfoConfig>(APP_INFO);
+  const [rows, setRows] = useState<AppInfoRow[]>(() => getAppInformationRows(language));
+
+  useEffect(() => {
+    let active = true;
+    setRows(getAppInformationRows(language));
+    apiGet<{ info: AppInfoConfig; rows: AppInfoRow[] }>(
+      `/apps/fx-movie-apk/info?platform=android&lang=${language}`,
+      { auth: false },
+    )
+      .then(({ data }) => {
+        if (!active) return;
+        if (data.info) setInfo(data.info);
+        if (Array.isArray(data.rows) && data.rows.length > 0) setRows(data.rows);
+      })
+      .catch(() => {
+        // Fallback otomatis ke konfigurasi lokal saat offline
+      });
+    return () => {
+      active = false;
+    };
+  }, [language]);
+
   const rowBg = theme === 'light' ? '#FFFFFF' : '#121212';
   const borderCol = theme === 'light' ? '#E5E7EB' : '#262626';
 
@@ -29,8 +58,10 @@ export default function AboutAppScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.heroBlock}>
           <LayarLogo size="lg" />
-          <Text style={[styles.tagline, { color: palette.onSurface }]}>{APP_INFO.tagline}</Text>
-          <Text style={[styles.desc, { color: palette.onSurfaceVariant }]}>{APP_INFO.description}</Text>
+          <Text style={[styles.tagline, { color: palette.onSurface }]}>{info.tagline}</Text>
+          {info.description ? (
+            <Text style={[styles.desc, { color: palette.onSurfaceVariant }]}>{info.description}</Text>
+          ) : null}
         </View>
 
         <View style={[styles.list, { borderTopColor: borderCol }]}>

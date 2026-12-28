@@ -247,6 +247,27 @@ export default function SettingsScreen() {
           <Ionicons name="chevron-forward" size={18} color={palette.onSurfaceVariant} />
         </Pressable>
 
+        <Pressable
+          onPress={() => router.push('/(app)/settings/personalization')}
+          style={[
+            styles.row,
+            { backgroundColor: rowBg, borderBottomColor: borderCol },
+          ]}
+        >
+          <Ionicons name="options-outline" size={22} color="#E50914" />
+          <View style={styles.rowText}>
+            <Text style={[styles.rowTitle, { color: palette.onSurface }]}>
+              {isEn ? 'Taste Preferences' : 'Selera Tontonan'}
+            </Text>
+            <Text style={[styles.rowSub, { color: palette.onSurfaceVariant }]}>
+              {isEn
+                ? 'Manage, toggle, or reset home personalization'
+                : 'Kelola, aktifkan, atau hapus personalisasi beranda'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={palette.onSurfaceVariant} />
+        </Pressable>
+
         <View
           style={[
             styles.row,

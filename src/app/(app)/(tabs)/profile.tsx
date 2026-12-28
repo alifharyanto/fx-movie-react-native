@@ -15,6 +15,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MediaImage } from '@/components/ui/MediaImage';
 import { Colors, Typography } from '@/constants/theme';
 import { useIsOnline } from '@/hooks/useIsOnline';
+import { getEntryProgressStats } from '@/services/vidlink';
 import { useAuthStore } from '@/store/authStore';
 import { useMediaStore, type MediaRating } from '@/store/mediaStore';
 import { useSettingsStore, useT, useThemePalette } from '@/store/settingsStore';
@@ -219,12 +220,7 @@ export default function ProfileScreen() {
               contentContainerStyle={styles.rowContent}
               ItemSeparatorComponent={() => <View style={{ width: 10 }} />}
               renderItem={({ item: entry }) => {
-                const watched = entry.progress?.watched ?? 0;
-                const duration = entry.progress?.duration ?? 0;
-                const pct =
-                  duration > 0
-                    ? Math.min(100, Math.max(5, (watched / duration) * 100))
-                    : 0;
+                const { percent: pct } = getEntryProgressStats(entry);
 
                 return (
                   <View style={styles.posterCard}>

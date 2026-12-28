@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -18,6 +18,7 @@ import { Chip } from '@/components/ui/Chip';
 import { IconButton } from '@/components/ui/IconButton';
 import { LayarLogo } from '@/components/ui/LayarLogo';
 import { Colors, Radii, Spacing } from '@/constants/theme';
+import { apiGet } from '@/services/api';
 import { useMediaStore } from '@/store/mediaStore';
 import { useSettingsStore, useT, useThemePalette } from '@/store/settingsStore';
 import type { ContentFilter, MediaItem, VidlinkProgressEntry } from '@/types';
@@ -58,6 +59,19 @@ export default function HomeScreen() {
   const theme = useSettingsStore((s) => s.theme);
   const palette = useThemePalette();
   const [activeFilter, setActiveFilter] = useState<ContentFilter>('all');
+  const checkedOnboardingRef = useRef(false);
+
+  useEffect(() => {
+    if (checkedOnboardingRef.current) return;
+    checkedOnboardingRef.current = true;
+    apiGet<{ needsOnboarding?: boolean }>('/movies/me/personalization')
+      .then(({ data }) => {
+        if (data.needsOnboarding) {
+          router.replace('/(app)/onboarding');
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Animasi gradient merah di bagian atas ala Netflix:
   // muncul kuat saat scroll di paling atas (scrollY = 0), menghilang halus saat di-scroll ke bawah!
@@ -84,6 +98,7 @@ export default function HomeScreen() {
   const indonesian = useMediaStore((s) => s.indonesian);
   const family = useMediaStore((s) => s.family);
   const genres = useMediaStore((s) => s.genres);
+  const shelves = useMediaStore((s) => s.shelves);
   const progressMap = useMediaStore((s) => s.progressMap);
   const loadCatalog = useMediaStore((s) => s.loadCatalog);
 
@@ -167,6 +182,22 @@ export default function HomeScreen() {
       });
     }
 
+    if (activeFilter === 'all' && shelves.length > 0) {
+      for (const s of shelves) {
+        if (s.items && s.items.length > 0) {
+          list.push({
+            id: `editorial-${s.key}`,
+            kind: 'shelf',
+            title: s.title,
+            badgeLabel: s.badgeLabel,
+            showRank: s.showRank,
+            items: s.items,
+          });
+        }
+      }
+      return list;
+    }
+
     if (show(['tv']) && topSeries.length > 0) {
       list.push({
         id: 'top-series',
@@ -238,6 +269,7 @@ export default function HomeScreen() {
     indonesian,
     family,
     genres,
+    shelves,
     continueWatchingItems,
     t,
     language,

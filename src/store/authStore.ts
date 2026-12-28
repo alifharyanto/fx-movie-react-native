@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import {
+  ApiError,
   apiDelete,
   apiGet,
   apiPatch,
@@ -8,8 +9,11 @@ import {
   getStoredAccessToken,
   getStoredRefreshToken,
   saveAuthTokens,
+  setAccountBannedHandler,
   setAuthExpiredHandler,
 } from '@/services/api';
+import { useAppControlStore } from '@/store/appControlStore';
+import { useMediaStore } from '@/store/mediaStore';
 import type { UserProfile } from '@/types';
 
 interface BackendUserPayload {
@@ -57,6 +61,12 @@ interface AuthState {
   hydrateAuth: () => Promise<void>;
   requestLoginOtp: (email: string, password: string) => Promise<OtpChallengeResponse>;
   verifyLoginOtp: (challengeId: string, code: string) => Promise<void>;
+  requestRegisterOtp: (
+    fullName: string,
+    email: string,
+    password: string,
+  ) => Promise<OtpChallengeResponse>;
+  verifyRegisterOtp: (challengeId: string, code: string) => Promise<void>;
   registerWithEmail: (fullName: string, email: string, password: string) => Promise<void>;
   requestEmailChangeOtp: (
     newEmail: string,
@@ -88,6 +98,10 @@ export const useAuthStore = create<AuthState>((set) => ({
       });
     });
 
+    setAccountBannedHandler((reason, meta) => {
+      useAppControlStore.getState().setBanned(true, reason, meta);
+    });
+
     try {
       const [accessToken, refreshToken] = await Promise.all([
         getStoredAccessToken(),
@@ -101,12 +115,18 @@ export const useAuthStore = create<AuthState>((set) => ({
           user: mapUser(data.user),
         });
       }
-    } catch {
-      await clearAuthTokens();
-      set({
-        isAuthenticated: false,
-        user: EMPTY_USER,
-      });
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'ACCOUNT_BANNED') {
+        const reason = err.details?.reason?.[0] ?? null;
+        useAppControlStore.getState().setBanned(true, reason);
+        set({ isAuthenticated: false, user: EMPTY_USER });
+      } else {
+        await clearAuthTokens();
+        set({
+          isAuthenticated: false,
+          user: EMPTY_USER,
+        });
+      }
     } finally {
       set({ isHydrated: true });
     }
@@ -127,6 +147,29 @@ export const useAuthStore = create<AuthState>((set) => ({
       accessToken: string;
       refreshToken: string;
     }>('/auth/otp/login/verify', { challengeId, code }, { auth: false });
+
+    await saveAuthTokens(data.accessToken, data.refreshToken);
+    set({
+      isAuthenticated: true,
+      user: mapUser(data.user),
+    });
+  },
+
+  requestRegisterOtp: async (fullName, email, password) => {
+    const { data } = await apiPost<OtpChallengeResponse>(
+      '/auth/otp/register/request',
+      { fullName, email, password },
+      { auth: false },
+    );
+    return data;
+  },
+
+  verifyRegisterOtp: async (challengeId, code) => {
+    const { data } = await apiPost<{
+      user: BackendUserPayload;
+      accessToken: string;
+      refreshToken: string;
+    }>('/auth/otp/register/verify', { challengeId, code }, { auth: false });
 
     await saveAuthTokens(data.accessToken, data.refreshToken);
     set({
@@ -222,6 +265,8 @@ export const useAuthStore = create<AuthState>((set) => ({
       // Tetap bersihkan sesi lokal walau jaringan gagal
     }
     await clearAuthTokens();
+    useAppControlStore.getState().clearBanState();
+    useMediaStore.getState().resetUserData();
     set({
       isAuthenticated: false,
       user: EMPTY_USER,

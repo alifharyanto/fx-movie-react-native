@@ -28,15 +28,15 @@ export const APP_INFO: AppInfoConfig = {
   appName: 'FX Movie',
   tagline: 'Streaming film, serial & anime',
   description:
-    'Platform streaming sinema mobile dengan katalog TMDB, pemutar Vidlink.pro fullscreen landscape, dan autentikasi aman Neon PostgreSQL.',
+    '',
   developer: 'FX Developer',
-  version: '1.0.0',
+  version: '2.0.0',
   buildNumber: 'build.fxmovie.20.1226',
-  buildType: 'Mobile App Android',
-  platform: 'Android / iOS / Web (Expo)',
+  buildType: 'com.fxmovie.android',
+  platform: 'Android',
   contactEmail: 'fxdevelopers12@gmail.com',
   websiteUrl: 'fx-developer.vercel.app',
-  license: 'Proprietary — FX Developer',
+  license: 'fx-developer.com/license',
 };
 
 /**

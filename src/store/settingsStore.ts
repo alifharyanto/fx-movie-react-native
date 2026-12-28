@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { DarkColors, LightColors, type ThemeMode } from '@/constants/theme';
 import { translations, type AppLanguage } from '@/i18n/translations';
+import { apiGet, apiPut, getStoredAccessToken } from '@/services/api';
 
 const SETTINGS_KEY = '@fxmovie/settings';
 
@@ -13,10 +14,22 @@ interface SettingsState {
   heroAutoRotate: boolean;
 
   hydrateSettings: () => Promise<void>;
+  syncSettingsFromServer: () => Promise<void>;
   setLanguage: (language: AppLanguage) => void;
   setTheme: (theme: ThemeMode) => void;
   setLiquidGlassEnabled: (enabled: boolean) => void;
   setHeroAutoRotate: (enabled: boolean) => void;
+}
+
+function pushSettingsToServer(patch: {
+  language?: AppLanguage;
+  theme?: ThemeMode;
+  heroAutoRotate?: boolean;
+}) {
+  void getStoredAccessToken().then((token) => {
+    if (!token) return;
+    void apiPut('/movies/me/settings', patch).catch(() => {});
+  });
 }
 
 function persistSettings(state: {
@@ -66,6 +79,31 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({ isHydrated: true });
   },
 
+  syncSettingsFromServer: async () => {
+    try {
+      const { data } = await apiGet<{
+        settings: {
+          language: AppLanguage;
+          theme: ThemeMode;
+          heroAutoRotate: boolean;
+        };
+      }>('/movies/me/settings');
+      if (data.settings) {
+        const s = get();
+        const next = {
+          language: data.settings.language === 'en' ? 'en' as const : 'id' as const,
+          theme: data.settings.theme === 'light' ? 'light' as const : 'dark' as const,
+          liquidGlassEnabled: s.liquidGlassEnabled,
+          heroAutoRotate: Boolean(data.settings.heroAutoRotate),
+        };
+        set(next);
+        persistSettings(next);
+      }
+    } catch {
+      // Tetap gunakan cache lokal saat offline
+    }
+  },
+
   setLanguage: (language) => {
     set({ language });
     const s = get();
@@ -75,6 +113,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       liquidGlassEnabled: s.liquidGlassEnabled,
       heroAutoRotate: s.heroAutoRotate,
     });
+    pushSettingsToServer({ language });
   },
 
   setTheme: (theme) => {
@@ -86,6 +125,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       liquidGlassEnabled: s.liquidGlassEnabled,
       heroAutoRotate: s.heroAutoRotate,
     });
+    pushSettingsToServer({ theme });
   },
 
   setLiquidGlassEnabled: (liquidGlassEnabled) => {
@@ -108,6 +148,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       liquidGlassEnabled: s.liquidGlassEnabled,
       heroAutoRotate,
     });
+    pushSettingsToServer({ heroAutoRotate });
   },
 }));
 

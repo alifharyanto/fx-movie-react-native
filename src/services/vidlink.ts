@@ -233,6 +233,34 @@ export function buildWebViewBridgeJs(initialProgressJson?: string): string {
 `;
 }
 
+export function getEntryProgressStats(entry: {
+  type?: string;
+  last_season_watched?: string;
+  last_episode_watched?: string;
+  progress?: { watched: number; duration: number };
+  show_progress?: Record<
+    string,
+    { season: string; episode: string; progress: { watched: number; duration: number } }
+  >;
+}): { watched: number; duration: number; percent: number } {
+  let active = entry.progress;
+  if (entry.type !== 'movie' && entry.show_progress) {
+    const s = entry.last_season_watched;
+    const e = entry.last_episode_watched;
+    if (s && e && entry.show_progress[`s${s}e${e}`]?.progress) {
+      active = entry.show_progress[`s${s}e${e}`].progress;
+    }
+  }
+  const watched = active?.watched ?? 0;
+  const duration = active?.duration ?? 0;
+  if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(watched) || watched <= 0) {
+    return { watched: 0, duration: 0, percent: 0 };
+  }
+  const rawPct = (watched / duration) * 100;
+  const percent = Math.min(100, Math.max(0.5, Number(rawPct.toFixed(2))));
+  return { watched, duration, percent };
+}
+
 export function formatPlaybackTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '00:00';
   const total = Math.floor(seconds);

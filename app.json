@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "LAYAR",
-    "slug": "fx-movie-apk",
-    "version": "1.0.0",
+    "name": "FX Movie",
+    "slug": "fx-movie",
+    "version": "2.0.0",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "fxmovieapk",
@@ -17,7 +17,8 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.alifharyanto.fxmovie"
     },
     "web": {
       "output": "server",
@@ -38,6 +39,16 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "60e20b64-a89e-4447-ab11-67babbba554e"
+      }
     }
   }
 }

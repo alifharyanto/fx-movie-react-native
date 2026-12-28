@@ -60,6 +60,11 @@ export default function DetailScreen() {
   const trending = useMediaStore((s) => s.trending);
   const toggleWatchlist = useMediaStore((s) => s.toggleWatchlist);
   const toggleLike = useMediaStore((s) => s.toggleLike);
+  const syncFromServer = useMediaStore((s) => s.syncFromServer);
+
+  useEffect(() => {
+    void syncFromServer();
+  }, [syncFromServer, numericId]);
 
   const [detail, setDetail] = useState<MediaDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -201,9 +206,8 @@ export default function DetailScreen() {
     };
   }, [mediaType, numericId, selectedSeason, detail]);
 
-  const markedUnavailable = unavailableKeys.includes(`${mediaType}:${numericId}`);
-  const isAvailable = detail?.available !== false && !markedUnavailable;
-  const canPlay = isAvailable && isOnline;
+  const isAvailable = true;
+  const canPlay = isOnline;
   const ageRating = detail?.contentRating?.trim() || (detail?.adult ? '18+' : '13+');
   const resumeSeason = Number(progressEntry?.last_season_watched) || selectedSeason || 1;
   const resumeEpisode = Number(progressEntry?.last_episode_watched) || 1;
@@ -465,7 +469,7 @@ export default function DetailScreen() {
                     ? 'Sambungkan internet untuk memutar film. Poster tetap tampil dari cache.'
                     : detail.unavailableReason === 'unreleased'
                       ? t.detail.unreleasedNote
-                      : t.detail.notFoundNote}
+                      : t.detail.unreleasedNote}
                 </Text>
               </View>
             )}

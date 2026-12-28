@@ -1,21 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Link } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button } from '@/components/ui/Button';
-import { LayarLogo } from '@/components/ui/LayarLogo';
-import { TextField } from '@/components/ui/TextField';
-import { Colors, Radii, Spacing, Typography } from '@/constants/theme';
+import { BrandFMark } from '@/components/ui/BrandFMark';
+import { APP_INFO } from '@/lib/information';
 import { ApiError } from '@/services/api';
 import { useAuthStore } from '@/store/authStore';
 
@@ -30,34 +30,25 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [challengeId, setChallengeId] = useState('');
   const [emailMasked, setEmailMasked] = useState('');
-  const [otpCode, setOtpCode] = useState('');
+  const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
+  const [helpOpen, setHelpOpen] = useState(false);
 
-  const [emailError, setEmailError] = useState<string | undefined>();
-  const [passwordError, setPasswordError] = useState<string | undefined>();
-  const [otpError, setOtpError] = useState<string | undefined>();
   const [submitError, setSubmitError] = useState<string | undefined>();
   const [infoText, setInfoText] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
 
+  const otpRefs = useRef<(React.ComponentRef<typeof TextInput> | null)[]>([]);
+
   const handleRequestOtp = async () => {
     const trimmedEmail = email.trim();
-    let valid = true;
-
     if (!trimmedEmail || !EMAIL_REGEX.test(trimmedEmail)) {
-      setEmailError('Masukkan alamat email yang valid.');
-      valid = false;
-    } else {
-      setEmailError(undefined);
+      setSubmitError('Masukkan alamat email yang valid.');
+      return;
     }
-
     if (!password) {
-      setPasswordError('Password wajib diisi.');
-      valid = false;
-    } else {
-      setPasswordError(undefined);
+      setSubmitError('Kata sandi wajib diisi.');
+      return;
     }
-
-    if (!valid) return;
 
     setSubmitError(undefined);
     setInfoText(undefined);
@@ -65,33 +56,50 @@ export default function LoginScreen() {
     try {
       const challenge = await requestLoginOtp(trimmedEmail, password);
       setChallengeId(challenge.challengeId);
-      setEmailMasked(challenge.emailMasked);
-      setOtpCode('');
+      setEmailMasked(challenge.emailMasked || trimmedEmail);
+      setOtpDigits(['', '', '', '', '', '']);
       setStep('otp');
-      setInfoText(`Kode OTP 6 digit telah dikirim ke ${challenge.emailMasked}.`);
+      setInfoText('Kode verifikasi telah dikirim ke email.');
+      setTimeout(() => otpRefs.current[0]?.focus(), 120);
     } catch (err) {
       setSubmitError(
-        err instanceof ApiError
-          ? err.message
-          : 'Gagal mengirim kode OTP. Coba lagi.',
+        err instanceof ApiError ? err.message : 'Gagal mengirim kode OTP. Coba lagi.',
       );
     } finally {
       setLoading(false);
     }
   };
 
-  const handleVerifyOtp = async () => {
-    const cleaned = otpCode.replace(/\D/g, '').trim();
-    if (cleaned.length !== 6) {
-      setOtpError('Masukkan 6 digit kode OTP.');
+  const handleOtpChange = (index: number, raw: string) => {
+    const digits = raw.replace(/\D/g, '');
+    if (digits.length > 1) {
+      const next = [...otpDigits];
+      for (let i = 0; i < 6 && index + i < 6; i++) {
+        next[index + i] = digits[i] ?? '';
+      }
+      setOtpDigits(next);
+      otpRefs.current[Math.min(5, index + digits.length)]?.focus();
       return;
     }
+    const next = [...otpDigits];
+    next[index] = digits.slice(-1);
+    setOtpDigits(next);
+    if (digits && index < 5) {
+      otpRefs.current[index + 1]?.focus();
+    }
+  };
 
-    setOtpError(undefined);
+  const otpCode = otpDigits.join('');
+
+  const handleVerifyOtp = async () => {
+    if (otpCode.length !== 6) {
+      setSubmitError('Masukkan 6 digit kode OTP.');
+      return;
+    }
     setSubmitError(undefined);
     setLoading(true);
     try {
-      await verifyLoginOtp(challengeId, cleaned);
+      await verifyLoginOtp(challengeId, otpCode);
     } catch (err) {
       setSubmitError(
         err instanceof ApiError
@@ -106,11 +114,20 @@ export default function LoginScreen() {
   return (
     <View style={styles.root}>
       <LinearGradient
-        colors={['rgba(196, 18, 43, 0.22)', Colors.surface, Colors.surfaceDim]}
-        locations={[0, 0.36, 1]}
+        colors={['#4b0b0f', '#2b0609', '#0d0304', '#000000']}
+        locations={[0, 0.28, 0.62, 1]}
         style={StyleSheet.absoluteFill}
       />
-      <SafeAreaView style={styles.safeArea}>
+
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        {/* Netflix-style minimal header */}
+        <View style={styles.headerBar}>
+          <View style={styles.brandRow}>
+            <BrandFMark size={26} />
+            <Text style={styles.brandText}>{APP_INFO.appName.toUpperCase()}</Text>
+          </View>
+        </View>
+
         <KeyboardAvoidingView
           style={styles.flex}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -120,157 +137,186 @@ export default function LoginScreen() {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            <View style={styles.main}>
-              <View style={styles.header}>
-                <LayarLogo size="lg" />
-                <Text style={[Typography.displayLgMobile, styles.headline]}>
-                  {step === 'credentials'
-                    ? 'Masuk ke ruang sinema pribadimu'
-                    : 'Verifikasi Kode OTP'}
-                </Text>
-                <Text style={[Typography.bodyMd, styles.subtitle]}>
-                  {step === 'credentials'
-                    ? 'Nikmati katalog film, serial, dan anime favoritmu dengan verifikasi keamanan OTP.'
-                    : `Kami telah mengirim kode 6 digit ke ${emailMasked || email}.`}
-                </Text>
-              </View>
+            <View style={styles.formWrap}>
+              {step === 'credentials' ? (
+                <>
+                  <View style={styles.headingBlock}>
+                    <Text style={styles.title}>Masukkan infomu untuk masuk</Text>
+                    <View style={styles.subRow}>
+                      <Text style={styles.subtitle}>Atau, </Text>
+                      <Link href="/(auth)/register" asChild>
+                        <Pressable hitSlop={8}>
+                          <Text style={styles.subLink}>mulai dengan akun baru.</Text>
+                        </Pressable>
+                      </Link>
+                    </View>
+                  </View>
 
-              <View style={styles.card}>
-                {step === 'credentials' ? (
-                  <>
-                    <TextField
-                      label="Email"
+                  {submitError ? (
+                    <View style={styles.errorBox}>
+                      <Text style={styles.errorText}>{submitError}</Text>
+                    </View>
+                  ) : null}
+
+                  <View style={styles.inputs}>
+                    <TextInput
                       value={email}
-                      onChangeText={(text) => {
-                        setEmail(text);
-                        if (emailError) setEmailError(undefined);
+                      onChangeText={(t) => {
+                        setEmail(t);
                         if (submitError) setSubmitError(undefined);
                       }}
-                      placeholder="nama@email.com"
+                      placeholder="Email"
+                      placeholderTextColor="#9CA3AF"
                       keyboardType="email-address"
                       autoCapitalize="none"
                       autoComplete="email"
-                      leftIcon="mail-outline"
-                      error={emailError}
+                      style={styles.input}
                     />
-
-                    <TextField
-                      label="Password"
+                    <TextInput
                       value={password}
-                      onChangeText={(text) => {
-                        setPassword(text);
-                        if (passwordError) setPasswordError(undefined);
+                      onChangeText={(t) => {
+                        setPassword(t);
                         if (submitError) setSubmitError(undefined);
                       }}
-                      placeholder="Masukkan password"
-                      isPassword
+                      placeholder="Kata sandi"
+                      placeholderTextColor="#9CA3AF"
+                      secureTextEntry
                       autoComplete="current-password"
-                      leftIcon="lock-closed-outline"
-                      error={passwordError}
+                      style={styles.input}
                     />
+                  </View>
 
-                    {submitError ? (
-                      <View style={styles.errorBanner}>
-                        <Ionicons name="alert-circle" size={16} color="#F87171" />
-                        <Text style={[Typography.bodySm, styles.errorText]}>
-                          {submitError}
+                  <Pressable
+                    onPress={() => void handleRequestOtp()}
+                    disabled={loading}
+                    style={({ pressed }) => [
+                      styles.ctaBtn,
+                      loading && { opacity: 0.65 },
+                      pressed && { opacity: 0.85 },
+                    ]}
+                  >
+                    {loading ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.ctaText}>Lanjutkan</Text>
+                    )}
+                  </Pressable>
+
+                  <View style={styles.helpSection}>
+                    <Pressable
+                      onPress={() => setHelpOpen((o) => !o)}
+                      style={styles.helpToggle}
+                    >
+                      <Text style={styles.helpToggleText}>Dapatkan Bantuan</Text>
+                      <Ionicons
+                        name={helpOpen ? 'chevron-up' : 'chevron-down'}
+                        size={16}
+                        color="#E5E7EB"
+                      />
+                    </Pressable>
+                    {helpOpen ? (
+                      <View style={styles.helpBody}>
+                        <Link href="/(auth)/register" asChild>
+                          <Pressable hitSlop={6}>
+                            <Text style={styles.helpLink}>
+                              Belum punya akun? Daftar akun baru
+                            </Text>
+                          </Pressable>
+                        </Link>
+                        <Text style={styles.helpMuted}>
+                          Bantuan: {APP_INFO.contactEmail}
                         </Text>
                       </View>
                     ) : null}
+                  </View>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.title}>
+                    Masukkan kode yang kami kirimkan ke email
+                  </Text>
 
-                    <Button
-                      label="Masuk"
-                      variant="accent"
-                      fullWidth
-                      loading={loading}
-                      onPress={() => void handleRequestOtp()}
-                    />
-                  </>
-                ) : (
-                  <>
-                    {infoText ? (
-                      <View style={styles.infoBanner}>
-                        <Ionicons name="mail-open-outline" size={16} color={Colors.success} />
-                        <Text style={[Typography.bodySm, styles.infoText]}>
-                          {infoText}
-                        </Text>
-                      </View>
-                    ) : null}
-
-                    <TextField
-                      label="Kode OTP (6 digit)"
-                      value={otpCode}
-                      onChangeText={(text) => {
-                        setOtpCode(text.replace(/\D/g, '').slice(0, 6));
-                        if (otpError) setOtpError(undefined);
-                        if (submitError) setSubmitError(undefined);
+                  <View style={styles.emailStrip}>
+                    <Text style={styles.emailStripText} numberOfLines={1}>
+                      {emailMasked || email}
+                    </Text>
+                    <Pressable
+                      onPress={() => {
+                        setStep('credentials');
+                        setOtpDigits(['', '', '', '', '', '']);
+                        setSubmitError(undefined);
+                        setInfoText(undefined);
                       }}
-                      placeholder="123456"
-                      keyboardType="number-pad"
-                      maxLength={6}
-                      leftIcon="keypad-outline"
-                      error={otpError}
-                    />
+                      hitSlop={8}
+                    >
+                      <Text style={styles.changeLink}>Ubah</Text>
+                    </Pressable>
+                  </View>
 
-                    {submitError ? (
-                      <View style={styles.errorBanner}>
-                        <Ionicons name="alert-circle" size={16} color="#F87171" />
-                        <Text style={[Typography.bodySm, styles.errorText]}>
-                          {submitError}
-                        </Text>
-                      </View>
-                    ) : null}
+                  {submitError ? (
+                    <View style={styles.errorBox}>
+                      <Text style={styles.errorText}>{submitError}</Text>
+                    </View>
+                  ) : null}
 
-                    <Button
-                      label="Verifikasi & Masuk"
-                      variant="accent"
-                      fullWidth
-                      loading={loading}
-                      onPress={() => void handleVerifyOtp()}
-                    />
+                  {infoText ? <Text style={styles.infoText}>{infoText}</Text> : null}
 
-                    <View style={styles.otpActions}>
-                      <Pressable
-                        onPress={() => void handleRequestOtp()}
-                        disabled={loading}
-                        hitSlop={8}
-                      >
-                        <Text style={[Typography.labelMd, styles.otpActionLink]}>
-                          Kirim ulang OTP
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={() => {
-                          setStep('credentials');
-                          setSubmitError(undefined);
-                          setInfoText(undefined);
+                  <View style={styles.otpRow}>
+                    {otpDigits.map((digit, idx) => (
+                      <TextInput
+                        key={idx}
+                        ref={(el) => {
+                          otpRefs.current[idx] = el;
                         }}
-                        hitSlop={8}
+                        value={digit}
+                        onChangeText={(txt) => handleOtpChange(idx, txt)}
+                        onKeyPress={({ nativeEvent }) => {
+                          if (nativeEvent.key === 'Backspace' && !digit && idx > 0) {
+                            otpRefs.current[idx - 1]?.focus();
+                          }
+                        }}
+                        keyboardType="number-pad"
+                        maxLength={6}
+                        style={styles.otpBox}
+                        selectionColor="#E50914"
+                      />
+                    ))}
+                  </View>
+
+                  <View style={styles.otpHint}>
+                    <Text style={styles.helpMuted}>
+                      Kode ini akan kedaluwarsa dalam 10 menit.
+                    </Text>
+                    <View style={styles.subRow}>
+                      <Text style={styles.helpMuted}>Tidak menerima kode? </Text>
+                      <Pressable
+                        disabled={loading}
+                        onPress={() => void handleRequestOtp()}
+                        hitSlop={6}
                       >
-                        <Text style={[Typography.labelMd, styles.otpActionMuted]}>
-                          Ganti email
-                        </Text>
+                        <Text style={styles.resendLink}>Kirim ulang kode.</Text>
                       </Pressable>
                     </View>
-                  </>
-                )}
-              </View>
-            </View>
+                  </View>
 
-            {step === 'credentials' ? (
-              <View style={styles.footer}>
-                <Text style={[Typography.bodyMd, styles.footerMuted]}>
-                  Belum punya akun?{' '}
-                </Text>
-                <Link href="/(auth)/register" asChild>
-                  <Pressable hitSlop={10} accessibilityRole="link">
-                    <Text style={[Typography.labelLg, styles.footerLink]}>
-                      Daftar sekarang
-                    </Text>
+                  <Pressable
+                    onPress={() => void handleVerifyOtp()}
+                    disabled={loading || otpCode.length !== 6}
+                    style={({ pressed }) => [
+                      styles.ctaBtn,
+                      (loading || otpCode.length !== 6) && { opacity: 0.5 },
+                      pressed && { opacity: 0.85 },
+                    ]}
+                  >
+                    {loading ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.ctaText}>Verifikasi & Masuk</Text>
+                    )}
                   </Pressable>
-                </Link>
-              </View>
-            ) : null}
+                </>
+              )}
+            </View>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -279,99 +325,121 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: Colors.surface,
+  root: { flex: 1, backgroundColor: '#000000' },
+  safeArea: { flex: 1 },
+  flex: { flex: 1 },
+  headerBar: {
+    height: 60,
+    justifyContent: 'center',
+    paddingHorizontal: 22,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(255,255,255,0.12)',
   },
-  safeArea: {
-    flex: 1,
-  },
-  flex: {
-    flex: 1,
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  brandText: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#E50914',
+    letterSpacing: -0.4,
   },
   scrollContent: {
     flexGrow: 1,
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.pageMargin,
-    paddingVertical: Spacing.gutterXl,
-    maxWidth: 460,
-    width: '100%',
-    alignSelf: 'center',
-  },
-  main: {
-    flex: 1,
     justifyContent: 'center',
-    gap: Spacing.gutterXl,
+    paddingHorizontal: 24,
+    paddingVertical: 32,
   },
-  header: {
-    gap: Spacing.gutterMd,
+  formWrap: {
+    width: '100%',
+    maxWidth: 400,
+    alignSelf: 'center',
+    gap: 18,
   },
-  headline: {
-    color: Colors.onSurface,
+  headingBlock: { gap: 8 },
+  title: {
+    fontSize: 30,
+    lineHeight: 36,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.4,
   },
-  subtitle: {
-    color: Colors.onSurfaceVariant,
-  },
-  card: {
-    backgroundColor: Colors.surfaceContainerLow,
+  subRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
+  subtitle: { fontSize: 14, color: '#D1D5DB' },
+  subLink: { fontSize: 14, color: '#FFFFFF', textDecorationLine: 'underline' },
+  inputs: { gap: 12, marginTop: 4 },
+  input: {
+    height: 52,
+    borderRadius: 6,
     borderWidth: 1,
-    borderColor: Colors.outlineVariant,
-    borderRadius: Radii.lg,
-    padding: Spacing.gutterLg,
-    gap: Spacing.gutterMd,
+    borderColor: 'rgba(255,255,255,0.3)',
+    backgroundColor: 'rgba(30,26,28,0.82)',
+    paddingHorizontal: 16,
+    fontSize: 15,
+    color: '#FFFFFF',
   },
-  errorBanner: {
-    flexDirection: 'row',
+  ctaBtn: {
+    height: 48,
+    borderRadius: 6,
+    backgroundColor: '#E50914',
     alignItems: 'center',
-    gap: Spacing.gutterSm,
-    padding: Spacing.gutterMd,
-    borderRadius: Radii.default,
-    backgroundColor: 'rgba(220, 38, 38, 0.14)',
+    justifyContent: 'center',
+  },
+  ctaText: { fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
+  errorBox: {
+    borderRadius: 6,
     borderWidth: 1,
-    borderColor: 'rgba(220, 38, 38, 0.35)',
+    borderColor: 'rgba(239,68,68,0.45)',
+    backgroundColor: 'rgba(127,29,29,0.55)',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
-  errorText: {
-    color: '#FCA5A5',
-    flex: 1,
-  },
-  infoBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.gutterSm,
-    padding: Spacing.gutterMd,
-    borderRadius: Radii.default,
-    backgroundColor: 'rgba(34, 197, 94, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(34, 197, 94, 0.32)',
-  },
-  infoText: {
-    color: '#86EFAC',
-    flex: 1,
-  },
-  otpActions: {
+  errorText: { fontSize: 13, color: '#FECACA' },
+  infoText: { fontSize: 12, color: '#86EFAC' },
+  helpSection: { paddingTop: 4, gap: 10 },
+  helpToggle: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  helpToggleText: { fontSize: 14, fontWeight: '500', color: '#E5E7EB' },
+  helpBody: { gap: 6 },
+  helpLink: { fontSize: 13, color: '#FFFFFF', textDecorationLine: 'underline' },
+  helpMuted: { fontSize: 12, color: '#9CA3AF' },
+  emailStrip: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: Spacing.gutterXs,
+    gap: 12,
+    borderRadius: 6,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
-  otpActionLink: {
-    color: Colors.primary,
+  emailStripText: { flex: 1, fontSize: 14, fontWeight: '500', color: '#F3F4F6' },
+  changeLink: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#E5E7EB',
     textDecorationLine: 'underline',
   },
-  otpActionMuted: {
-    color: Colors.onSurfaceVariant,
-  },
-  footer: {
+  otpRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: Spacing.gutterLg,
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 4,
   },
-  footerMuted: {
-    color: Colors.onSurfaceVariant,
+  otpBox: {
+    flex: 1,
+    height: 54,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.32)',
+    backgroundColor: 'rgba(30,26,28,0.86)',
+    textAlign: 'center',
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
-  footerLink: {
-    color: Colors.primary,
+  otpHint: { gap: 4 },
+  resendLink: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#FFFFFF',
     textDecorationLine: 'underline',
   },
 });

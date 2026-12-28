@@ -56,13 +56,13 @@ export function InlineTrailerPlayer({ videoKey, paused }: InlineTrailerPlayerPro
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body { width: 100%; height: 100%; background: #000; overflow: hidden; }
-    /* Crop tipis atas & bawah agar judul, channel, tombol share, logo YT & rekomendasi tidak terlihat */
+    /* Crop atas & bawah agar judul, channel, tombol share, logo YT & rekomendasi tidak terlihat di Android/iOS */
     #player {
       position: absolute;
-      top: -12%;
-      left: -6%;
-      width: 112%;
-      height: 124%;
+      top: -18%;
+      left: -8%;
+      width: 116%;
+      height: 136%;
       pointer-events: none;
     }
   </style>
@@ -192,6 +192,7 @@ export function InlineTrailerPlayer({ videoKey, paused }: InlineTrailerPlayerPro
           modestbranding: 1,
           playsinline: 1,
           iv_load_policy: 3,
+          cc_load_policy: 0,
           disablekb: 1,
           fs: 0,
           enablejsapi: 1

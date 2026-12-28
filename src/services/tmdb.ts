@@ -1,6 +1,6 @@
 import { apiGet } from '@/services/api';
 import { useSettingsStore } from '@/store/settingsStore';
-import type { EpisodeItem, MediaDetail, MediaItem, MediaType } from '@/types';
+import type { EditorialShelf, EpisodeItem, MediaDetail, MediaItem, MediaType } from '@/types';
 
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p';
 
@@ -29,6 +29,7 @@ export interface TmdbHomeCatalog {
   indonesian: MediaItem[];
   family: MediaItem[];
   genres?: Record<string, MediaItem[]>;
+  shelves?: EditorialShelf[];
 }
 
 export async function fetchTmdbHomeCatalog(): Promise<TmdbHomeCatalog> {

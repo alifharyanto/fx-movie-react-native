@@ -91,6 +91,26 @@ export interface MediaDetail extends MediaItem {
   unavailableReason?: 'unreleased' | 'not_found';
 }
 
+export interface EditorialShelf {
+  key: string;
+  title: string;
+  badgeLabel?: string;
+  showRank?: boolean;
+  aiCurated?: boolean;
+  aiReason?: string;
+  items: MediaItem[];
+}
+
+export interface AiGenreOption {
+  id: string;
+  label: string;
+  emoji: string;
+  description: string;
+  mediaType: 'movie' | 'tv' | 'mixed';
+  genreIds: number[];
+  originCountry?: string;
+}
+
 export interface VidlinkProgressEntry {
   id: number;
   type: 'movie' | 'tv' | 'anime';

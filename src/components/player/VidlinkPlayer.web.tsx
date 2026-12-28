@@ -12,6 +12,7 @@ export interface VidlinkPlayerProps {
   onPlayerEvent?: (event: VidlinkPlayerEventData) => void;
   onUserInteraction?: () => void;
   onRequestExit?: () => void;
+  onEpisodeUrlChange?: (season?: number, episode?: number) => void;
   onContentNotFound?: () => void;
 }
 

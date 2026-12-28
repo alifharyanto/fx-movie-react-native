@@ -28,6 +28,7 @@ export interface VidlinkPlayerProps {
   onPlayerEvent?: (event: VidlinkPlayerEventData) => void;
   onUserInteraction?: () => void;
   onRequestExit?: () => void;
+  onEpisodeUrlChange?: (season?: number, episode?: number) => void;
   onContentNotFound?: () => void;
 }
 
@@ -112,6 +113,7 @@ export function VidlinkPlayer({
   onPlayerEvent,
   onUserInteraction,
   onRequestExit,
+  onEpisodeUrlChange,
   onContentNotFound,
 }: VidlinkPlayerProps) {
   const webViewRef = useRef<React.ComponentRef<typeof WebView>>(null);
@@ -387,6 +389,18 @@ true;
           // Blokir popup / tab baru iklan agar tetap di dalam aplikasi
         }}
         onShouldStartLoadWithRequest={isNavigationAllowed}
+        onNavigationStateChange={(navState) => {
+          const u = navState.url || '';
+          const tvMatch = u.match(/vidlink\.pro\/tv\/\d+\/(\d+)\/(\d+)/i);
+          if (tvMatch) {
+            onEpisodeUrlChange?.(Number(tvMatch[1]), Number(tvMatch[2]));
+            return;
+          }
+          const animeMatch = u.match(/vidlink\.pro\/anime\/\d+\/(\d+)/i);
+          if (animeMatch) {
+            onEpisodeUrlChange?.(undefined, Number(animeMatch[1]));
+          }
+        }}
         injectedJavaScriptBeforeContentLoaded={injectedBridgeJs}
         injectedJavaScript={injectedBridgeJs}
         injectedJavaScriptForMainFrameOnly={false}

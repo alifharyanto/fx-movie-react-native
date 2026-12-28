@@ -14,11 +14,19 @@ export default function AppLayout() {
     >
       <Stack.Screen name="(tabs)" />
       <Stack.Screen
+        name="onboarding"
+        options={{ animation: 'fade', contentStyle: { backgroundColor: '#000000' } }}
+      />
+      <Stack.Screen
         name="detail/[type]/[id]"
         options={{ animation: 'slide_from_right' }}
       />
       <Stack.Screen
         name="settings/index"
+        options={{ animation: 'slide_from_right' }}
+      />
+      <Stack.Screen
+        name="settings/personalization"
         options={{ animation: 'slide_from_right' }}
       />
       <Stack.Screen

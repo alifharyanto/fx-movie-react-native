@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { create } from 'zustand';
 import { SAMPLE_CATALOG } from '@/constants/sampleCatalog';
+import { apiDelete, apiGet, apiPut } from '@/services/api';
 import {
   fetchTmdbHomeCatalog,
   fetchTmdbRecommended,
@@ -9,6 +10,7 @@ import {
 } from '@/services/tmdb';
 import { VIDLINK_STORAGE_KEY } from '@/services/vidlink';
 import type {
+  EditorialShelf,
   MediaItem,
   VidlinkPlayerEventData,
   VidlinkProgressEntry,
@@ -38,6 +40,7 @@ interface CachedCatalog {
   indonesian: MediaItem[];
   family: MediaItem[];
   genres: Record<string, MediaItem[]>;
+  shelves?: EditorialShelf[];
 }
 
 /**
@@ -101,6 +104,7 @@ interface MediaState {
   indonesian: MediaItem[];
   family: MediaItem[];
   genres: Record<string, MediaItem[]>;
+  shelves: EditorialShelf[];
   recommendedList: MediaItem[];
 
   searchQuery: string;
@@ -116,6 +120,8 @@ interface MediaState {
   lastPlayerEvent: VidlinkPlayerEventData | null;
 
   hydrateMedia: () => Promise<void>;
+  syncFromServer: () => Promise<void>;
+  resetUserData: () => void;
   loadCatalog: (force?: boolean) => Promise<void>;
   loadRecommended: () => Promise<void>;
   searchMedia: (query: string) => Promise<void>;
@@ -128,6 +134,7 @@ interface MediaState {
   markUnavailable: (mediaType: string, id: number) => void;
 
   mergeVidlinkProgress: (incoming: VidlinkProgressMap) => void;
+  flushProgressNow: () => void;
   removeProgressItem: (id: number | string) => void;
   recordPlayerEvent: (
     event: VidlinkPlayerEventData,
@@ -156,6 +163,30 @@ function persistProgress(map: VidlinkProgressMap): void {
   }
 }
 
+let progressSyncTimer: ReturnType<typeof setTimeout> | null = null;
+const pendingProgressKeys = new Set<string>();
+
+export function flushApkProgressSyncNow(getMap: () => VidlinkProgressMap): void {
+  if (progressSyncTimer) {
+    clearTimeout(progressSyncTimer);
+    progressSyncTimer = null;
+  }
+  const batch: VidlinkProgressMap = {};
+  const current = getMap();
+  for (const key of pendingProgressKeys) {
+    if (current[key]) batch[key] = current[key];
+  }
+  pendingProgressKeys.clear();
+  if (Object.keys(batch).length > 0) {
+    void apiPut('/movies/me/progress', { progressMap: batch }).catch(() => {});
+  }
+}
+
+function queueProgressSync(mediaId: string, _getMap: () => VidlinkProgressMap): void {
+  // Simpan terus di AsyncStorage/localStorage saat menonton; flush ke DB saat keluar player
+  pendingProgressKeys.add(mediaId);
+}
+
 export const useMediaStore = create<MediaState>((set, get) => ({
   isHydrated: false,
   isLoadingCatalog: false,
@@ -171,6 +202,7 @@ export const useMediaStore = create<MediaState>((set, get) => ({
   indonesian: [],
   family: [],
   genres: {},
+  shelves: [],
   recommendedList: SAMPLE_CATALOG,
 
   searchQuery: '',
@@ -237,6 +269,7 @@ export const useMediaStore = create<MediaState>((set, get) => ({
               indonesian: cached.indonesian ?? [],
               family: cached.family ?? [],
               genres: cached.genres ?? {},
+              shelves: cached.shelves ?? [],
             }
           : {}),
         isHydrated: true,
@@ -266,6 +299,7 @@ export const useMediaStore = create<MediaState>((set, get) => ({
         indonesian: catalog.indonesian,
         family: catalog.family,
         genres: catalog.genres ?? {},
+        shelves: Array.isArray(catalog.shelves) ? catalog.shelves : [],
       };
 
       set({
@@ -335,6 +369,76 @@ export const useMediaStore = create<MediaState>((set, get) => ({
 
   clearSearch: () => set({ searchQuery: '', searchResults: [], searchError: null }),
 
+  syncFromServer: async () => {
+    try {
+      const { data } = await apiGet<{
+        watchlist: MediaItem[];
+        ratingsMap: Record<string, MediaRating>;
+        likedKeys: string[];
+        progressMap: VidlinkProgressMap;
+      }>('/movies/me/sync');
+
+      const localProgress = get().progressMap;
+      const mergedProgress: VidlinkProgressMap = { ...localProgress };
+      for (const [k, entry] of Object.entries(data.progressMap ?? {})) {
+        if (!entry || typeof entry !== 'object') continue;
+        mergedProgress[k] = mergeProgressEntry(localProgress[k], entry);
+      }
+
+      const localWatchlist = get().watchlist;
+      const remoteWatchlist = Array.isArray(data.watchlist) ? data.watchlist : [];
+      const seenWl = new Set<string>();
+      const mergedWatchlist: MediaItem[] = [];
+      for (const item of [...remoteWatchlist, ...localWatchlist]) {
+        const k = `${item.mediaType}:${item.id}`;
+        if (!seenWl.has(k)) {
+          seenWl.add(k);
+          mergedWatchlist.push(item);
+        }
+      }
+
+      const mergedRatings: Record<string, MediaRating> = {
+        ...get().ratingsMap,
+        ...(data.ratingsMap ?? {}),
+      };
+      const mergedLiked = Array.from(
+        new Set([...(data.likedKeys ?? []), ...get().likedKeys]),
+      );
+
+      set({
+        watchlist: mergedWatchlist,
+        ratingsMap: mergedRatings,
+        likedKeys: mergedLiked,
+        progressMap: mergedProgress,
+      });
+
+      void AsyncStorage.setItem(WATCHLIST_KEY, JSON.stringify(mergedWatchlist)).catch(() => {});
+      void AsyncStorage.setItem(RATINGS_KEY, JSON.stringify(mergedRatings)).catch(() => {});
+      void AsyncStorage.setItem(LIKES_KEY, JSON.stringify(mergedLiked)).catch(() => {});
+      persistProgress(mergedProgress);
+    } catch {
+      // Tetap gunakan cache lokal saat offline
+    }
+  },
+
+  resetUserData: () => {
+    if (progressSyncTimer) clearTimeout(progressSyncTimer);
+    pendingProgressKeys.clear();
+    set({
+      watchlist: [],
+      likedKeys: [],
+      ratingsMap: {},
+      progressMap: {},
+      lastPlayerEvent: null,
+    });
+    void AsyncStorage.multiRemove([
+      WATCHLIST_KEY,
+      LIKES_KEY,
+      RATINGS_KEY,
+      VIDLINK_STORAGE_KEY,
+    ]).catch(() => {});
+  },
+
   toggleWatchlist: (item) => {
     const current = get().watchlist;
     const exists = current.some(
@@ -345,6 +449,15 @@ export const useMediaStore = create<MediaState>((set, get) => ({
       : [item, ...current];
     set({ watchlist: next });
     void AsyncStorage.setItem(WATCHLIST_KEY, JSON.stringify(next)).catch(() => {});
+    if (exists) {
+      void apiDelete(`/movies/me/watchlist/${item.mediaType}/${item.id}`).catch(() => {});
+    } else {
+      void apiPut('/movies/me/watchlist', {
+        mediaType: item.mediaType,
+        id: item.id,
+        item,
+      }).catch(() => {});
+    }
   },
 
   removeFromWatchlist: (mediaType, id) => {
@@ -353,6 +466,7 @@ export const useMediaStore = create<MediaState>((set, get) => ({
     );
     set({ watchlist: next });
     void AsyncStorage.setItem(WATCHLIST_KEY, JSON.stringify(next)).catch(() => {});
+    void apiDelete(`/movies/me/watchlist/${mediaType}/${id}`).catch(() => {});
   },
 
   toggleLike: (mediaType, id) => {
@@ -363,6 +477,7 @@ export const useMediaStore = create<MediaState>((set, get) => ({
       ? current.filter((k) => k !== key)
       : [...current, key];
     const nextRatings = { ...get().ratingsMap };
+    const nextRatingValue: MediaRating | null = isCurrentlyLiked ? null : 'like';
     if (isCurrentlyLiked) {
       delete nextRatings[key];
     } else {
@@ -371,6 +486,11 @@ export const useMediaStore = create<MediaState>((set, get) => ({
     set({ likedKeys: next, ratingsMap: nextRatings });
     void AsyncStorage.setItem(LIKES_KEY, JSON.stringify(next)).catch(() => {});
     void AsyncStorage.setItem(RATINGS_KEY, JSON.stringify(nextRatings)).catch(() => {});
+    void apiPut('/movies/me/ratings', {
+      mediaType,
+      id,
+      rating: nextRatingValue,
+    }).catch(() => {});
   },
 
   setMediaRating: (mediaType, id, rating) => {
@@ -393,6 +513,7 @@ export const useMediaStore = create<MediaState>((set, get) => ({
     set({ ratingsMap: nextRatings, likedKeys: nextLiked });
     void AsyncStorage.setItem(RATINGS_KEY, JSON.stringify(nextRatings)).catch(() => {});
     void AsyncStorage.setItem(LIKES_KEY, JSON.stringify(nextLiked)).catch(() => {});
+    void apiPut('/movies/me/ratings', { mediaType, id, rating }).catch(() => {});
   },
 
   markUnavailable: (mediaType, id) => {
@@ -409,6 +530,7 @@ export const useMediaStore = create<MediaState>((set, get) => ({
     delete nextMap[String(id)];
     set({ progressMap: nextMap });
     persistProgress(nextMap);
+    void apiDelete(`/movies/me/progress/${encodeURIComponent(String(id))}`).catch(() => {});
   },
 
   mergeVidlinkProgress: (incoming) => {
@@ -418,10 +540,15 @@ export const useMediaStore = create<MediaState>((set, get) => ({
     for (const [key, entry] of Object.entries(incoming)) {
       if (!entry || typeof entry !== 'object') continue;
       merged[key] = mergeProgressEntry(current[key], entry);
+      queueProgressSync(key, () => get().progressMap);
     }
 
     set({ progressMap: merged });
     persistProgress(merged);
+  },
+
+  flushProgressNow: () => {
+    flushApkProgressSyncNow(() => get().progressMap);
   },
 
   recordPlayerEvent: (event, meta) => {
@@ -485,6 +612,7 @@ export const useMediaStore = create<MediaState>((set, get) => ({
     };
     set({ progressMap: nextMap });
     persistProgress(nextMap);
+    queueProgressSync(idKey, () => get().progressMap);
   },
 
   clearProgress: () => {
