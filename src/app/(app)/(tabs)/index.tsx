@@ -1,10 +1,19 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+} from 'react';
+import { useFocusEffect } from 'expo-router';
 import {
   ActivityIndicator,
   Animated,
   FlatList,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -17,6 +26,10 @@ import { PosterShelf } from '@/components/media/PosterShelf';
 import { Chip } from '@/components/ui/Chip';
 import { IconButton } from '@/components/ui/IconButton';
 import { LayarLogo } from '@/components/ui/LayarLogo';
+import {
+  GlassBlurTarget,
+  NativeGlassSurface,
+} from '@/components/ui/NativeGlassSurface';
 import { Colors, Radii, Spacing } from '@/constants/theme';
 import { apiGet } from '@/services/api';
 import { useMediaStore } from '@/store/mediaStore';
@@ -57,9 +70,18 @@ export default function HomeScreen() {
   const t = useT();
   const language = useSettingsStore((s) => s.language);
   const theme = useSettingsStore((s) => s.theme);
+  const liquidGlassEnabled = useSettingsStore((s) => s.liquidGlassEnabled);
   const palette = useThemePalette();
   const [activeFilter, setActiveFilter] = useState<ContentFilter>('all');
   const checkedOnboardingRef = useRef(false);
+  const homeBlurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
+  const [headerBlurKey, setHeaderBlurKey] = useState(0);
+
+  useFocusEffect(
+    useCallback(() => {
+      setHeaderBlurKey((k) => k + 1);
+    }, []),
+  );
 
   useEffect(() => {
     if (checkedOnboardingRef.current) return;
@@ -313,75 +335,112 @@ export default function HomeScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: palette.surfaceDim }]}>
-      {/* Gradient Merah di paling atas ala Netflix — hilang halus saat scroll ke bawah! */}
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          styles.topCrimsonGlow,
-          { opacity: topCrimsonOpacity },
-        ]}
+      <GlassBlurTarget
+        id="fx-home-header-target"
+        expoTargetRef={homeBlurTargetRef}
+        style={styles.root}
       >
-        <LinearGradient
-          colors={
-            theme === 'light'
-              ? ['rgba(229, 9, 20, 0.25)', 'rgba(229, 9, 20, 0.08)', 'transparent']
-              : ['rgba(170, 12, 22, 0.72)', 'rgba(95, 8, 14, 0.35)', 'transparent']
-          }
-          locations={[0, 0.45, 1]}
-          style={StyleSheet.absoluteFill}
-        />
-      </Animated.View>
-
-      <Animated.FlatList
-        data={rows}
-        keyExtractor={(item) => item.id}
-        renderItem={renderRow}
-        showsVerticalScrollIndicator={false}
-        onScroll={Animated.event(
-          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
-          { useNativeDriver: true },
-        )}
-        scrollEventThrottle={16}
-        contentContainerStyle={{
-          paddingTop: topHeaderHeight + 8,
-          paddingBottom: 118,
-        }}
-        ItemSeparatorComponent={() => <View style={{ height: 22 }} />}
-        initialNumToRender={3}
-        maxToRenderPerBatch={2}
-        windowSize={5}
-        removeClippedSubviews
-        refreshControl={
-          <RefreshControl
-            refreshing={isLoadingCatalog}
-            onRefresh={() => void loadCatalog(true)}
-            tintColor={Colors.accent}
-            progressViewOffset={topHeaderHeight}
+        {/* Gradient Merah di paling atas ala Netflix — hilang halus saat scroll ke bawah! */}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.topCrimsonGlow,
+            { opacity: topCrimsonOpacity },
+          ]}
+        >
+          <LinearGradient
+            colors={
+              theme === 'light'
+                ? ['rgba(229, 9, 20, 0.25)', 'rgba(229, 9, 20, 0.08)', 'transparent']
+                : ['rgba(170, 12, 22, 0.72)', 'rgba(95, 8, 14, 0.35)', 'transparent']
+            }
+            locations={[0, 0.45, 1]}
+            style={StyleSheet.absoluteFill}
           />
-        }
-        ListEmptyComponent={
-          isLoadingCatalog ? (
-            <View style={styles.loadingHero}>
-              <ActivityIndicator size="large" color={Colors.accent} />
-            </View>
-          ) : undefined
-        }
-      />
+        </Animated.View>
 
-      {/* Header Transparan di atas gradient merah -> solid saat scroll turun */}
+        <Animated.FlatList
+          data={rows}
+          keyExtractor={(item) => item.id}
+          renderItem={renderRow}
+          showsVerticalScrollIndicator={false}
+          onScroll={Animated.event(
+            [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+            { useNativeDriver: true },
+          )}
+          scrollEventThrottle={16}
+          contentContainerStyle={{
+            paddingTop: topHeaderHeight + 8,
+            paddingBottom: 118,
+          }}
+          ItemSeparatorComponent={() => <View style={{ height: 22 }} />}
+          initialNumToRender={3}
+          maxToRenderPerBatch={2}
+          windowSize={5}
+          removeClippedSubviews
+          refreshControl={
+            <RefreshControl
+              refreshing={isLoadingCatalog}
+              onRefresh={() => void loadCatalog(true)}
+              tintColor={Colors.accent}
+              progressViewOffset={topHeaderHeight}
+            />
+          }
+          ListEmptyComponent={
+            isLoadingCatalog ? (
+              <View style={styles.loadingHero}>
+                <ActivityIndicator size="large" color={Colors.accent} />
+              </View>
+            ) : undefined
+          }
+        />
+      </GlassBlurTarget>
+
+      {/* Header Transparan di atas gradient merah -> solid (OFF) / live blur asli (ON) saat scroll turun */}
       <View style={[styles.headerOverlay, { paddingTop: insets.top + 8 }]}>
         <Animated.View
           pointerEvents="none"
           style={[
             StyleSheet.absoluteFill,
             {
-              backgroundColor: palette.surfaceDim,
+              backgroundColor: liquidGlassEnabled
+                ? 'transparent'
+                : palette.surfaceDim,
               opacity: headerSolidOpacity,
               borderBottomWidth: StyleSheet.hairlineWidth,
-              borderBottomColor: palette.outlineVariant,
+              borderBottomColor: liquidGlassEnabled
+                ? theme === 'light'
+                  ? 'rgba(0, 0, 0, 0.08)'
+                  : 'rgba(255, 255, 255, 0.14)'
+                : palette.outlineVariant,
+              overflow: 'hidden',
+              ...(liquidGlassEnabled && Platform.OS === 'web'
+                ? ({
+                    backdropFilter: 'blur(20px) saturate(170%)',
+                    WebkitBackdropFilter: 'blur(20px) saturate(170%)',
+                  } as object)
+                : null),
             },
           ]}
-        />
+        >
+          {liquidGlassEnabled ? (
+            <NativeGlassSurface
+              key={`home-hdr-${headerBlurKey}`}
+              isLight={theme === 'light'}
+              glassVariant="regular"
+              glassTint={
+                theme === 'light'
+                  ? 'rgba(244, 244, 247, 0.45)'
+                  : 'rgba(10, 10, 14, 0.40)'
+              }
+              blurRadius={14}
+              blurIntensityFallback={44}
+              borderRadius={0}
+              blurTargetId="fx-home-header-target"
+              expoTargetRef={homeBlurTargetRef}
+            />
+          ) : null}
+        </Animated.View>
         <View style={styles.headerTop}>
           <LayarLogo size="md" />
           <View style={styles.headerIcons}>

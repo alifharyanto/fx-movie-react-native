@@ -163,8 +163,11 @@ async function refreshAccessTokenSingleFlight(): Promise<string | null> {
       }>;
 
       if (!res.ok || !json.success || !json.data) {
-        await clearAuthTokens();
-        onAuthExpiredCallback?.();
+        // Hanya hapus sesi bila server benar-benar menolak refresh token (401/403), bukan 5xx sementara
+        if (res.status === 401 || res.status === 403) {
+          await clearAuthTokens();
+          onAuthExpiredCallback?.();
+        }
         return null;
       }
 
@@ -257,7 +260,7 @@ async function requestJson<T>(
   };
 }
 
-export const apiGet = <T,>(path: string, options?: { auth?: boolean }) =>
+export const apiGet = <T,>(path: string, options?: { auth?: boolean; timeoutMs?: number }) =>
   requestJson<T>('GET', path, undefined, options);
 
 export const apiPost = <T,>(

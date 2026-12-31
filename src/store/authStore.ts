@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import {
   ApiError,
@@ -52,6 +53,31 @@ const EMPTY_USER: UserProfile = {
   email: '',
   timezone: 'Asia/Jakarta',
 };
+
+const CACHED_USER_KEY = '@fxmovie/cached-user';
+
+async function saveCachedUser(user: UserProfile): Promise<void> {
+  try {
+    await AsyncStorage.setItem(CACHED_USER_KEY, JSON.stringify(user));
+  } catch {}
+}
+
+async function loadCachedUser(): Promise<UserProfile | null> {
+  try {
+    const raw = await AsyncStorage.getItem(CACHED_USER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as UserProfile;
+    return parsed && typeof parsed.email === 'string' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+async function clearCachedUser(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(CACHED_USER_KEY);
+  } catch {}
+}
 
 interface AuthState {
   isHydrated: boolean;
@@ -109,10 +135,17 @@ export const useAuthStore = create<AuthState>((set) => ({
       ]);
 
       if (accessToken || refreshToken) {
+        const cachedUser = await loadCachedUser();
+        if (cachedUser) {
+          // Segera tampilkan sesi tersimpan agar saat offline user tidak pernah ter-logout
+          set({ isAuthenticated: true, user: cachedUser });
+        }
         const { data } = await apiGet<{ user: BackendUserPayload }>('/users/me');
+        const freshUser = mapUser(data.user);
+        await saveCachedUser(freshUser);
         set({
           isAuthenticated: true,
-          user: mapUser(data.user),
+          user: freshUser,
         });
       }
     } catch (err) {
@@ -120,11 +153,20 @@ export const useAuthStore = create<AuthState>((set) => ({
         const reason = err.details?.reason?.[0] ?? null;
         useAppControlStore.getState().setBanned(true, reason);
         set({ isAuthenticated: false, user: EMPTY_USER });
-      } else {
+      } else if (err instanceof ApiError && err.status === 401) {
+        // Hanya logout bila server benar-benar menolak token (401)
         await clearAuthTokens();
+        await clearCachedUser();
         set({
           isAuthenticated: false,
           user: EMPTY_USER,
+        });
+      } else {
+        // Saat OFFLINE / NETWORK_ERROR / timeout / 5xx: pertahankan sesi login lokal!
+        const cachedUser = await loadCachedUser();
+        set({
+          isAuthenticated: true,
+          user: cachedUser ?? EMPTY_USER,
         });
       }
     } finally {
@@ -148,10 +190,12 @@ export const useAuthStore = create<AuthState>((set) => ({
       refreshToken: string;
     }>('/auth/otp/login/verify', { challengeId, code }, { auth: false });
 
+    const user = mapUser(data.user);
     await saveAuthTokens(data.accessToken, data.refreshToken);
+    await saveCachedUser(user);
     set({
       isAuthenticated: true,
-      user: mapUser(data.user),
+      user,
     });
   },
 
@@ -171,10 +215,12 @@ export const useAuthStore = create<AuthState>((set) => ({
       refreshToken: string;
     }>('/auth/otp/register/verify', { challengeId, code }, { auth: false });
 
+    const user = mapUser(data.user);
     await saveAuthTokens(data.accessToken, data.refreshToken);
+    await saveCachedUser(user);
     set({
       isAuthenticated: true,
-      user: mapUser(data.user),
+      user,
     });
   },
 
@@ -185,10 +231,12 @@ export const useAuthStore = create<AuthState>((set) => ({
       refreshToken: string;
     }>('/auth/register', { fullName, email, password }, { auth: false });
 
+    const user = mapUser(data.user);
     await saveAuthTokens(data.accessToken, data.refreshToken);
+    await saveCachedUser(user);
     set({
       isAuthenticated: true,
-      user: mapUser(data.user),
+      user,
     });
   },
 
@@ -205,7 +253,9 @@ export const useAuthStore = create<AuthState>((set) => ({
       '/users/me/email/confirm-otp',
       { challengeId, code },
     );
-    set({ user: mapUser(data.user) });
+    const user = mapUser(data.user);
+    await saveCachedUser(user);
+    set({ user });
   },
 
   requestPasswordChangeOtp: async (currentPassword, newPassword) => {
@@ -235,6 +285,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   deleteAccount: async (payload) => {
     await apiDelete('/users/me', payload);
     await clearAuthTokens();
+    await clearCachedUser();
     set({
       isAuthenticated: false,
       user: EMPTY_USER,
@@ -247,12 +298,16 @@ export const useAuthStore = create<AuthState>((set) => ({
     const { data } = await apiPatch<{ user: BackendUserPayload }>('/users/me', {
       fullName: trimmed,
     });
-    set({ user: mapUser(data.user) });
+    const user = mapUser(data.user);
+    await saveCachedUser(user);
+    set({ user });
   },
 
   refreshProfile: async () => {
     const { data } = await apiGet<{ user: BackendUserPayload }>('/users/me');
-    set({ user: mapUser(data.user) });
+    const user = mapUser(data.user);
+    await saveCachedUser(user);
+    set({ user });
   },
 
   logoutSession: async () => {
@@ -265,6 +320,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       // Tetap bersihkan sesi lokal walau jaringan gagal
     }
     await clearAuthTokens();
+    await clearCachedUser();
     useAppControlStore.getState().clearBanState();
     useMediaStore.getState().resetUserData();
     set({

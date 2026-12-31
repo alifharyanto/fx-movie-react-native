@@ -13,6 +13,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InlineTrailerPlayer } from '@/components/player/InlineTrailerPlayer';
+import { buildCreditsDisplayMeta } from '@/lib/creditsMeta';
+import { checkFxStreamAvailability } from '@/services/fxStream';
+import { isOfflineDownloadSupportedMobile } from '@/services/offlineDownload';
+import { useDownloadStore } from '@/store/downloadStore';
 import { Chip } from '@/components/ui/Chip';
 import { IconButton } from '@/components/ui/IconButton';
 import { LiquidGlass } from '@/components/ui/LiquidGlass';
@@ -27,12 +31,15 @@ import {
 } from '@/services/tmdb';
 import { formatRemainingMinutes, getSavedStartTime } from '@/services/vidlink';
 import { useMediaStore } from '@/store/mediaStore';
-import { useT, useThemePalette } from '@/store/settingsStore';
+import { useSettingsStore, useT, useThemePalette } from '@/store/settingsStore';
 import type { EpisodeItem, MediaDetail, MediaItem, MediaType } from '@/types';
 
 export default function DetailScreen() {
   const insets = useSafeAreaInsets();
   const t = useT();
+  const language = useSettingsStore((s) => s.language);
+  const liquidGlassEnabled = useSettingsStore((s) => s.liquidGlassEnabled);
+  const isEn = language === 'en';
   const palette = useThemePalette();
   const isOnline = useIsOnline();
   const params = useLocalSearchParams<{
@@ -206,11 +213,118 @@ export default function DetailScreen() {
     };
   }, [mediaType, numericId, selectedSeason, detail]);
 
-  const isAvailable = true;
-  const canPlay = isOnline;
+  const [streamAvailability, setStreamAvailability] = useState<{
+    available: boolean;
+    reason?: string;
+  }>({ available: true });
+
+  useEffect(() => {
+    if (!detail || !numericId || !isOnline) return;
+    let active = true;
+    setStreamAvailability({ available: true });
+    checkFxStreamAvailability({
+      mediaType,
+      id: numericId,
+      season: selectedSeason || 1,
+      episode: 1,
+      releaseDate: detail.releaseDate,
+    })
+      .then((res) => {
+        if (!active) return;
+        setStreamAvailability({
+          available: Boolean(res.available),
+          reason: res.reason,
+        });
+      })
+      .catch(() => {
+        // Jangan salah mengunci tombol jika backend sedang sibuk
+      });
+    return () => {
+      active = false;
+    };
+  }, [detail, mediaType, numericId, selectedSeason, isOnline]);
+
+  const isAvailable = streamAvailability.available;
+  const canPlay = isOnline && isAvailable;
+
   const ageRating = detail?.contentRating?.trim() || (detail?.adult ? '18+' : '13+');
   const resumeSeason = Number(progressEntry?.last_season_watched) || selectedSeason || 1;
   const resumeEpisode = Number(progressEntry?.last_episode_watched) || 1;
+  const mainEpTag = isEpisodic ? ` S${resumeSeason}:E${resumeEpisode}` : '';
+
+  // Offline download terhubung ke Zustand downloadStore & halaman /downloads (hanya Android/iOS, bukan web)
+  const canDownloadMobile = isOfflineDownloadSupportedMobile();
+  const downloadItems = useDownloadStore((s) => s.items);
+  const downloadHydrated = useDownloadStore((s) => s.hydrated);
+  const hydrateDownloads = useDownloadStore((s) => s.hydrate);
+  const startMobileDownload = useDownloadStore((s) => s.startDownload);
+  const getMobileDownloadKey = (s: number, e: number) =>
+    mediaType === 'movie' ? `movie:${numericId}` : `tv:${numericId}:s${s}e${e}`;
+  const mobileDownloadKey = getMobileDownloadKey(resumeSeason, resumeEpisode);
+  const activeDownload = downloadItems.find((x) => x.mediaKey === mobileDownloadKey);
+  const [mobileDownloadError, setMobileDownloadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (canDownloadMobile && !downloadHydrated) {
+      void hydrateDownloads();
+    }
+  }, [canDownloadMobile, downloadHydrated, hydrateDownloads]);
+
+  const handleMobileDownload = async (
+    targetSeason = resumeSeason,
+    targetEpisode = resumeEpisode,
+  ) => {
+    if (!detail || !canDownloadMobile) return;
+    const targetKey = getMobileDownloadKey(targetSeason, targetEpisode);
+    const existing = downloadItems.find((x) => x.mediaKey === targetKey);
+    if (existing?.status === 'completed' && existing.manifestUri) {
+      router.push({
+        pathname: '/player/[type]/[id]',
+        params: {
+          type: mediaType,
+          id: String(detail.id),
+          title: detail.title,
+          season: String(targetSeason),
+          episode: String(targetEpisode),
+          posterPath: detail.posterPath ?? '',
+          backdropPath: detail.backdropPath ?? '',
+          ageRating,
+          offline: '1',
+          mediaKey: existing.mediaKey,
+          streamType: existing.streamType ?? 'dash',
+          fromDetail: '1',
+        },
+      });
+      return;
+    }
+    if (existing && (existing.status === 'downloading' || existing.status === 'completed')) {
+      router.push('/(app)/downloads' as never);
+      return;
+    }
+    setMobileDownloadError(null);
+    try {
+      await startMobileDownload({
+        id: detail.id,
+        mediaType,
+        season: targetSeason,
+        episode: targetEpisode,
+        title: detail.title,
+        posterPath: detail.posterPath,
+        backdropPath: detail.backdropPath,
+        ageRating,
+        quality: '720p',
+      });
+    } catch (err) {
+      setMobileDownloadError(
+        err instanceof Error ? err.message : 'Gagal menyiapkan unduhan.',
+      );
+    }
+  };
+
+  const creditsMeta = useMemo(
+    () => (detail ? buildCreditsDisplayMeta(detail, ageRating, language) : null),
+    [detail, ageRating, language],
+  );
 
   const activeProgress = useMemo(() => {
     if (!progressEntry) return null;
@@ -426,6 +540,58 @@ export default function DetailScreen() {
                   </Text>
                 </Pressable>
 
+                {/* Tombol Unduh full-width tepat di bawah Putar (ala Netflix, disembunyikan di web) */}
+                {canDownloadMobile ? (
+                  <Pressable
+                    onPress={() => void handleMobileDownload(resumeSeason, resumeEpisode)}
+                    style={({ pressed }) => [
+                      styles.downloadBtn,
+                      liquidGlassEnabled && {
+                        backgroundColor: 'rgba(255, 255, 255, 0.12)',
+                        borderWidth: 1,
+                        borderColor: 'rgba(255, 255, 255, 0.28)',
+                      },
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    {activeDownload?.status === 'downloading' ? (
+                      <>
+                        <View style={styles.dlMiniRing}>
+                          <View
+                            style={[
+                              styles.dlMiniRingFill,
+                              { height: `${Math.max(8, activeDownload.progress)}%` },
+                            ]}
+                          />
+                        </View>
+                        <Text style={styles.downloadBtnText}>
+                          {isEn ? `Downloading${mainEpTag}` : `Mengunduh${mainEpTag}`} ({activeDownload.progress}%)
+                        </Text>
+                      </>
+                    ) : activeDownload?.status === 'completed' ? (
+                      <>
+                        <Ionicons name="checkmark-circle" size={19} color="#34D399" />
+                        <Text style={styles.downloadBtnText}>
+                          {isEn ? `Downloaded${mainEpTag}` : `Terunduh${mainEpTag}`}
+                        </Text>
+                      </>
+                    ) : (
+                      <>
+                        <Ionicons name="download-outline" size={20} color="#FFFFFF" />
+                        <Text style={styles.downloadBtnText}>
+                          {isEn ? `Download${mainEpTag}` : `Unduh${mainEpTag}`}
+                        </Text>
+                      </>
+                    )}
+                  </Pressable>
+                ) : null}
+
+                {mobileDownloadError ? (
+                  <Text style={[Typography.bodySm, { color: '#F87171' }]}>
+                    {mobileDownloadError}
+                  </Text>
+                ) : null}
+
                 {activeProgress ? (
                   <View style={styles.resumeBarRow}>
                     <View
@@ -600,9 +766,26 @@ export default function DetailScreen() {
             {isEpisodic && activeTab === 'episodes' ? (
               <View style={styles.episodesBody}>
                 <View style={styles.episodeSeriesHeader}>
-                  <Text style={[Typography.titleMd, { color: palette.onSurface }]}>
-                    {detail.title}
-                  </Text>
+                  <View style={styles.episodeSeriesTitleRow}>
+                    <Text
+                      style={[Typography.titleMd, { color: palette.onSurface, flex: 1 }]}
+                      numberOfLines={1}
+                    >
+                      {detail.title}
+                    </Text>
+                    <Pressable
+                      onPress={() => setCastModalOpen(true)}
+                      hitSlop={10}
+                      accessibilityLabel={isEn ? 'Title info' : 'Info tayangan'}
+                      style={({ pressed }) => [pressed && styles.pressed]}
+                    >
+                      <Ionicons
+                        name="information-circle"
+                        size={24}
+                        color={palette.onSurfaceVariant}
+                      />
+                    </Pressable>
+                  </View>
                   {detail.seasons.length > 1 ? (
                     <ScrollView
                       horizontal
@@ -625,70 +808,117 @@ export default function DetailScreen() {
                   <ActivityIndicator size="small" color={Colors.accent} style={{ padding: 20 }} />
                 ) : (
                   <View style={styles.episodeList}>
-                    {episodes.map((ep) => (
-                      <Pressable
-                        key={ep.id}
-                        disabled={!canPlay}
-                        onPress={() =>
-                          openPlayer({ season: ep.seasonNumber, episode: ep.episodeNumber })
-                        }
-                        style={({ pressed }) => [
-                          styles.episodeRow,
-                          !canPlay && { opacity: 0.55 },
-                          pressed && canPlay && styles.pressed,
-                        ]}
-                      >
-                        <View style={styles.epTop}>
-                          <View style={styles.epThumb}>
-                            <MediaImage
-                              path={ep.stillPath || detail.backdropPath || detail.posterPath}
-                              size="w342"
-                              title={`Ep ${ep.episodeNumber}`}
-                            />
-                            {canPlay ? (
-                              <View style={styles.epThumbPlay}>
-                                <View style={styles.epPlayCircle}>
-                                  <Ionicons
-                                    name="play"
-                                    size={16}
-                                    color="#FFFFFF"
-                                    style={{ marginLeft: 2 }}
-                                  />
+                    {episodes.map((ep) => {
+                      const epKey = getMobileDownloadKey(ep.seasonNumber, ep.episodeNumber);
+                      const epDownload = downloadItems.find((x) => x.mediaKey === epKey);
+                      const epDurationLabel = ep.runtime
+                        ? ep.runtime >= 60
+                          ? `${Math.floor(ep.runtime / 60)} ${isEn ? 'h' : 'j'} ${ep.runtime % 60} min`
+                          : `${ep.runtime} min`
+                        : `Episode ${ep.episodeNumber}`;
+
+                      return (
+                        <Pressable
+                          key={ep.id}
+                          disabled={!canPlay}
+                          onPress={() =>
+                            openPlayer({ season: ep.seasonNumber, episode: ep.episodeNumber })
+                          }
+                          style={({ pressed }) => [
+                            styles.episodeRow,
+                            !canPlay && { opacity: 0.55 },
+                            pressed && canPlay && styles.pressed,
+                          ]}
+                        >
+                          <View style={styles.epTop}>
+                            <View style={styles.epThumb}>
+                              <MediaImage
+                                path={ep.stillPath || detail.backdropPath || detail.posterPath}
+                                size="w342"
+                                title={`Ep ${ep.episodeNumber}`}
+                              />
+                              {canPlay ? (
+                                <View style={styles.epThumbPlay}>
+                                  <View style={styles.epPlayCircle}>
+                                    <Ionicons
+                                      name="play"
+                                      size={16}
+                                      color="#FFFFFF"
+                                      style={{ marginLeft: 2 }}
+                                    />
+                                  </View>
                                 </View>
-                              </View>
+                              ) : null}
+                            </View>
+
+                            <View style={styles.epMeta}>
+                              <Text
+                                style={[Typography.titleMd, { color: palette.onSurface }]}
+                                numberOfLines={2}
+                              >
+                                {ep.episodeNumber}. {ep.name}
+                              </Text>
+                              <Text
+                                style={[
+                                  Typography.labelSm,
+                                  { color: palette.onSurfaceVariant },
+                                ]}
+                              >
+                                {epDurationLabel}
+                              </Text>
+                            </View>
+
+                            {canDownloadMobile ? (
+                              <Pressable
+                                onPress={() =>
+                                  void handleMobileDownload(ep.seasonNumber, ep.episodeNumber)
+                                }
+                                hitSlop={10}
+                                accessibilityLabel={`Download S${ep.seasonNumber}:E${ep.episodeNumber}`}
+                                style={({ pressed }) => [
+                                  styles.epDownloadBtn,
+                                  pressed && styles.pressed,
+                                ]}
+                              >
+                                {epDownload?.status === 'downloading' ? (
+                                  <View style={styles.dlEpRing}>
+                                    <View
+                                      style={[
+                                        styles.dlEpRingFill,
+                                        { height: `${Math.max(8, epDownload.progress)}%` },
+                                      ]}
+                                    />
+                                  </View>
+                                ) : epDownload?.status === 'completed' ? (
+                                  <Ionicons
+                                    name="checkmark-circle"
+                                    size={24}
+                                    color="#34D399"
+                                  />
+                                ) : (
+                                  <Ionicons
+                                    name="download-outline"
+                                    size={24}
+                                    color={palette.onSurface}
+                                  />
+                                )}
+                              </Pressable>
                             ) : null}
                           </View>
 
-                          <View style={styles.epMeta}>
-                            <Text
-                              style={[Typography.titleMd, { color: palette.onSurface }]}
-                              numberOfLines={2}
-                            >
-                              {ep.episodeNumber}. {ep.name}
-                            </Text>
+                          {ep.overview ? (
                             <Text
                               style={[
-                                Typography.labelSm,
-                                { color: palette.onSurfaceVariant },
+                                Typography.bodySm,
+                                { color: palette.onSurfaceVariant, lineHeight: 18 },
                               ]}
                             >
-                              {ep.runtime ? `${ep.runtime}m` : `Episode ${ep.episodeNumber}`}
+                              {ep.overview}
                             </Text>
-                          </View>
-                        </View>
-
-                        {ep.overview ? (
-                          <Text
-                            style={[
-                              Typography.bodySm,
-                              { color: palette.onSurfaceVariant, lineHeight: 18 },
-                            ]}
-                          >
-                            {ep.overview}
-                          </Text>
-                        ) : null}
-                      </Pressable>
-                    ))}
+                          ) : null}
+                        </Pressable>
+                      );
+                    })}
                   </View>
                 )}
               </View>
@@ -774,7 +1004,7 @@ export default function DetailScreen() {
         ) : null}
       </ScrollView>
 
-      {/* Full-Screen Cast Modal — 100% solid tanpa opacity tembus & full sampai bawah */}
+      {/* Full-Screen Netflix Credits & Details Modal — 100% solid tanpa opacity tembus */}
       <Modal
         visible={castModalOpen}
         animationType="slide"
@@ -815,12 +1045,83 @@ export default function DetailScreen() {
               { paddingBottom: Math.max(insets.bottom, 24) + 56 },
             ]}
           >
-            <Text style={styles.castModalHeading}>{t.detail.castTitle}</Text>
-            {(detail?.cast ?? []).map((actor) => (
-              <Text key={actor.id} style={styles.castActorName}>
-                {actor.name}
-              </Text>
-            ))}
+            {creditsMeta && creditsMeta.directors.length > 0 ? (
+              <View style={styles.creditsSection}>
+                <Text style={styles.castModalHeading}>
+                  {isEn ? 'Director' : 'Sutradara'}
+                </Text>
+                {creditsMeta.directors.map((name) => (
+                  <Text key={name} style={styles.castActorName}>
+                    {name}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+
+            {creditsMeta && creditsMeta.writers.length > 0 ? (
+              <View style={styles.creditsSection}>
+                <Text style={styles.castModalHeading}>
+                  {isEn ? 'Writers' : 'Penulis'}
+                </Text>
+                {creditsMeta.writers.map((name) => (
+                  <Text key={name} style={styles.castActorName}>
+                    {name}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+
+            {creditsMeta ? (
+              <View style={styles.creditsSection}>
+                <Text style={styles.castModalHeading}>
+                  {isEn ? 'Age Rating' : 'Peringkat Usia'}
+                </Text>
+                <View style={styles.creditsAgeBox}>
+                  <Text style={styles.creditsAgeText}>{creditsMeta.ageRating}</Text>
+                </View>
+                <Text style={styles.creditsAdvisoryText}>{creditsMeta.advisory}</Text>
+              </View>
+            ) : null}
+
+            {creditsMeta && (creditsMeta.originLabel || creditsMeta.genres.length > 0) ? (
+              <View style={styles.creditsSection}>
+                <Text style={styles.castModalHeading}>
+                  {isEn ? 'Genres' : 'Genre'}
+                </Text>
+                {creditsMeta.originLabel ? (
+                  <Text style={styles.castActorName}>{creditsMeta.originLabel}</Text>
+                ) : null}
+                {creditsMeta.genres.map((g) => (
+                  <Text key={g} style={styles.castActorName}>
+                    {g}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+
+            {creditsMeta && creditsMeta.moodTags.length > 0 ? (
+              <View style={styles.creditsSection}>
+                <Text style={styles.castModalHeading}>
+                  {isEn ? 'This title is' : 'Judul ini adalah'}
+                </Text>
+                {creditsMeta.moodTags.map((mood) => (
+                  <Text key={mood} style={styles.castActorName}>
+                    {mood}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+
+            {(detail?.cast ?? []).length > 0 ? (
+              <View style={[styles.creditsSection, { marginTop: 8 }]}>
+                <Text style={styles.castModalHeading}>{t.detail.castTitle}</Text>
+                {(detail?.cast ?? []).map((actor) => (
+                  <Text key={actor.id} style={styles.castActorName}>
+                    {actor.name}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
           </ScrollView>
         </View>
       </Modal>
@@ -906,6 +1207,36 @@ const styles = StyleSheet.create({
   },
   playSection: {
     gap: 10,
+  },
+  downloadBtn: {
+    width: '100%',
+    height: 46,
+    borderRadius: 6,
+    backgroundColor: '#262629',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  downloadBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  dlMiniRing: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.8,
+    borderColor: 'rgba(255,255,255,0.45)',
+    overflow: 'hidden',
+  },
+  dlMiniRingFill: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: '#FFFFFF',
   },
   playButton: {
     marginTop: 4,
@@ -1001,6 +1332,12 @@ const styles = StyleSheet.create({
   },
   episodesBody: { gap: Spacing.gutterLg },
   episodeSeriesHeader: { gap: Spacing.gutterSm },
+  episodeSeriesTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
   seasonChips: { gap: Spacing.gutterSm },
   episodeList: { gap: 22 },
   episodeRow: { gap: 8 },
@@ -1008,6 +1345,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+  },
+  epDownloadBtn: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dlEpRing: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.8,
+    borderColor: 'rgba(255,255,255,0.45)',
+    overflow: 'hidden',
+  },
+  dlEpRingFill: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: '#FFFFFF',
   },
   epThumb: {
     width: 132,
@@ -1106,7 +1464,7 @@ const styles = StyleSheet.create({
   },
   castModalOverlay: {
     flex: 1,
-    backgroundColor: '#141416',
+    backgroundColor: '#1B1B1E',
   },
   castModalHeader: {
     flexDirection: 'row',
@@ -1114,19 +1472,20 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.pageMargin,
     paddingBottom: Spacing.gutterMd,
-    backgroundColor: '#141416',
+    backgroundColor: '#1B1B1E',
   },
   castModalTitle: {
     flex: 1,
     textAlign: 'center',
     color: '#FFFFFF',
+    fontWeight: '800',
     marginHorizontal: Spacing.gutterSm,
   },
   castCloseBtn: {
     width: 40,
     height: 40,
     borderRadius: 9999,
-    backgroundColor: '#2A2A30',
+    backgroundColor: '#2E2E34',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1134,18 +1493,39 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: Spacing.gutterXl,
     paddingTop: Spacing.gutterMd,
-    gap: 18,
+    gap: 30,
+  },
+  creditsSection: {
+    alignItems: 'center',
+    gap: 10,
+  },
+  creditsAgeBox: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 4,
+    backgroundColor: '#3D3D42',
+    marginTop: 2,
+  },
+  creditsAgeText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  creditsAdvisoryText: {
+    fontSize: 15,
+    color: '#B3B3BA',
+    textAlign: 'center',
   },
   castModalHeading: {
     fontSize: 19,
-    fontWeight: '700',
+    fontWeight: '800',
     color: '#FFFFFF',
-    marginBottom: 4,
+    marginBottom: 2,
   },
   castActorName: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '400',
-    color: '#B5B5BC',
+    color: '#B3B3BA',
     textAlign: 'center',
   },
 });

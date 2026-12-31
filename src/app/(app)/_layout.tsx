@@ -22,7 +22,15 @@ export default function AppLayout() {
         options={{ animation: 'slide_from_right' }}
       />
       <Stack.Screen
+        name="downloads"
+        options={{ animation: 'slide_from_right' }}
+      />
+      <Stack.Screen
         name="settings/index"
+        options={{ animation: 'slide_from_right' }}
+      />
+      <Stack.Screen
+        name="settings/customize"
         options={{ animation: 'slide_from_right' }}
       />
       <Stack.Screen

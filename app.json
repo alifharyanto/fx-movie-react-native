@@ -2,7 +2,7 @@
   "expo": {
     "name": "FX Movie",
     "slug": "fx-movie",
-    "version": "2.0.0",
+    "version": "4.1.0",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "fxmovieapk",
@@ -34,7 +34,8 @@
           "imageWidth": 140
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-video"
     ],
     "experiments": {
       "typedRoutes": true,

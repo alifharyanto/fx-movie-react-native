@@ -10,12 +10,12 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BrandFMark } from '@/components/ui/BrandFMark';
+import { LiquidGlassSwitch } from '@/components/ui/LiquidGlassSwitch';
 import { apiDelete, apiGet, apiPatch } from '@/services/api';
 import { useMediaStore } from '@/store/mediaStore';
 import { useSettingsStore, useThemePalette } from '@/store/settingsStore';
@@ -203,7 +203,7 @@ export default function PersonalizationScreen() {
           <Ionicons name="arrow-back" size={22} color={palette.onSurface} />
         </Pressable>
         <Text style={[styles.headerTitle, { color: palette.onSurface }]}>
-          {isEn ? 'Personalization' : 'Personalisasi'}
+          {isEn ? 'Taste Preferences' : 'Selera Tontonan'}
         </Text>
       </View>
 
@@ -230,11 +230,9 @@ export default function PersonalizationScreen() {
                       : 'Nonaktif — menampilkan katalog standar FX Movie untuk semua penonton.'}
                 </Text>
               </View>
-              <Switch
+              <LiquidGlassSwitch
                 value={state.enabled}
                 onValueChange={(val) => void handleToggle(val)}
-                trackColor={{ false: '#6B7280', true: '#E50914' }}
-                thumbColor="#FFFFFF"
               />
             </View>
           </View>

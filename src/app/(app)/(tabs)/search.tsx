@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,6 +21,8 @@ import type { MediaItem } from '@/types';
 export default function SearchScreen() {
   const t = useT();
   const language = useSettingsStore((s) => s.language);
+  const theme = useSettingsStore((s) => s.theme);
+  const liquidGlassEnabled = useSettingsStore((s) => s.liquidGlassEnabled);
   const palette = useThemePalette();
   const searchQuery = useMediaStore((s) => s.searchQuery);
   const searchResults = useMediaStore((s) => s.searchResults);
@@ -76,11 +79,33 @@ export default function SearchScreen() {
       style={[styles.safeArea, { backgroundColor: palette.surfaceDim }]}
       edges={['top']}
     >
-      {/* Top Search Bar simpel ala Netflix */}
+      {/* Top Search Bar simpel ala Netflix (berubah menjadi kapsul Liquid Glass saat ON) */}
       <View
         style={[
           styles.searchBarRow,
-          { backgroundColor: palette.surfaceContainerHigh },
+          liquidGlassEnabled
+            ? {
+                marginHorizontal: 14,
+                marginTop: 8,
+                marginBottom: 4,
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor:
+                  theme === 'light'
+                    ? 'rgba(255, 255, 255, 0.78)'
+                    : 'rgba(255, 255, 255, 0.24)',
+                backgroundColor:
+                  theme === 'light'
+                    ? 'rgba(255, 255, 255, 0.36)'
+                    : 'rgba(24, 24, 30, 0.48)',
+                ...(Platform.OS === 'web'
+                  ? ({
+                      backdropFilter: 'blur(14px) saturate(160%)',
+                      WebkitBackdropFilter: 'blur(14px) saturate(160%)',
+                    } as object)
+                  : null),
+              }
+            : { backgroundColor: palette.surfaceContainerHigh },
         ]}
       >
         <Pressable

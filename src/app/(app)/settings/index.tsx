@@ -9,7 +9,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from 'react-native';
@@ -71,10 +70,6 @@ export default function SettingsScreen() {
   const palette = useThemePalette();
   const language = useSettingsStore((s) => s.language);
   const theme = useSettingsStore((s) => s.theme);
-  const heroAutoRotate = useSettingsStore((s) => s.heroAutoRotate);
-  const setLanguage = useSettingsStore((s) => s.setLanguage);
-  const setTheme = useSettingsStore((s) => s.setTheme);
-  const setHeroAutoRotate = useSettingsStore((s) => s.setHeroAutoRotate);
   const logoutSession = useAuthStore((s) => s.logoutSession);
 
   const isEn = language === 'en';
@@ -196,102 +191,34 @@ export default function SettingsScreen() {
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        {/* 1. Tampilan & Kustomisasi */}
+        {/* 1. Personalisasi (ringkas: Tema, Liquid Glass, Bahasa & Selera Tontonan di dalam) */}
         <Text style={[styles.groupHeading, { color: palette.onSurfaceVariant }]}>
           {t.settings.appearance}
         </Text>
 
         <Pressable
-          onPress={() => setLanguage(language === 'id' ? 'en' : 'id')}
+          onPress={() => router.push('/(app)/settings/customize' as never)}
           style={({ pressed }) => [
             styles.row,
             { backgroundColor: rowBg, borderBottomColor: borderCol },
             pressed && styles.rowPressed,
           ]}
         >
-          <Ionicons name="language-outline" size={22} color={palette.onSurfaceVariant} />
+          <Ionicons name="color-palette-outline" size={22} color="#E50914" />
           <View style={styles.rowText}>
             <Text style={[styles.rowTitle, { color: palette.onSurface }]}>
-              {t.settings.language}
-            </Text>
-            <Text style={[styles.rowSub, { color: palette.onSurfaceVariant }]}>
-              {language === 'id' ? 'Bahasa Indonesia' : 'English'}
-            </Text>
-          </View>
-          <Text style={[styles.rowAction, { color: palette.onSurface }]}>
-            {language === 'id' ? 'ID' : 'EN'}
-          </Text>
-        </Pressable>
-
-        <Pressable
-          onPress={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-          style={({ pressed }) => [
-            styles.row,
-            { backgroundColor: rowBg, borderBottomColor: borderCol },
-            pressed && styles.rowPressed,
-          ]}
-        >
-          <Ionicons
-            name={theme === 'dark' ? 'moon-outline' : 'sunny-outline'}
-            size={22}
-            color={palette.onSurfaceVariant}
-          />
-          <View style={styles.rowText}>
-            <Text style={[styles.rowTitle, { color: palette.onSurface }]}>
-              {t.settings.theme}
-            </Text>
-            <Text style={[styles.rowSub, { color: palette.onSurfaceVariant }]}>
-              {theme === 'dark' ? t.settings.dark : t.settings.light}
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={palette.onSurfaceVariant} />
-        </Pressable>
-
-        <Pressable
-          onPress={() => router.push('/(app)/settings/personalization')}
-          style={[
-            styles.row,
-            { backgroundColor: rowBg, borderBottomColor: borderCol },
-          ]}
-        >
-          <Ionicons name="options-outline" size={22} color="#E50914" />
-          <View style={styles.rowText}>
-            <Text style={[styles.rowTitle, { color: palette.onSurface }]}>
-              {isEn ? 'Taste Preferences' : 'Selera Tontonan'}
+              {isEn ? 'Personalization' : 'Personalisasi'}
             </Text>
             <Text style={[styles.rowSub, { color: palette.onSurfaceVariant }]}>
               {isEn
-                ? 'Manage, toggle, or reset home personalization'
-                : 'Kelola, aktifkan, atau hapus personalisasi beranda'}
+                ? 'Theme, Liquid Glass, Language & Taste Preferences'
+                : 'Tema, Liquid Glass, Bahasa & Selera Tontonan'}
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={palette.onSurfaceVariant} />
         </Pressable>
 
-        <View
-          style={[
-            styles.row,
-            { backgroundColor: rowBg, borderBottomColor: borderCol },
-          ]}
-        >
-          <Ionicons name="albums-outline" size={22} color={palette.onSurfaceVariant} />
-          <View style={styles.rowText}>
-            <Text style={[styles.rowTitle, { color: palette.onSurface }]}>
-              {t.settings.autoHero}
-            </Text>
-            <Text style={[styles.rowSub, { color: palette.onSurfaceVariant }]}>
-              {t.settings.autoHeroSub}
-            </Text>
-          </View>
-          <Switch
-            value={heroAutoRotate}
-            onValueChange={setHeroAutoRotate}
-            trackColor={{ false: '#9CA3AF', true: '#E50914' }}
-            thumbColor="#FFFFFF"
-          />
-        </View>
-
-        {/* 2. Sesi Login Aktif (di atas Perangkat) */}
+        {/* 2. Sesi Login Aktif */}
         <View style={styles.groupHeaderRow}>
           <Text style={[styles.groupHeadingInline, { color: palette.onSurfaceVariant }]}>
             {isEn ? 'Login Sessions' : 'Sesi Login'}
@@ -351,7 +278,7 @@ export default function SettingsScreen() {
           ))
         )}
 
-        {/* 3. Perangkat (menggantikan heading "Tentang") */}
+        {/* 3. Perangkat */}
         <Text style={[styles.groupHeading, { color: palette.onSurfaceVariant }]}>
           {isEn ? 'Device' : 'Perangkat'}
         </Text>
@@ -375,7 +302,7 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-        {/* 4. Keamanan & Akun (PALING BAWAH) */}
+        {/* 4. Keamanan & Akun */}
         <Text style={[styles.groupHeading, { color: palette.onSurfaceVariant }]}>
           {t.settings.account}
         </Text>
@@ -501,7 +428,6 @@ const styles = StyleSheet.create({
   rowTitle: { fontSize: 15.5, fontWeight: '500' },
   rowTitleFlex: { flex: 1, fontSize: 15.5, fontWeight: '500' },
   rowSub: { fontSize: 12.5 },
-  rowAction: { fontSize: 13, fontWeight: '700' },
   revokeText: { fontSize: 12.5, fontWeight: '700', color: '#E50914' },
   deviceDetailBox: {
     marginHorizontal: 12,

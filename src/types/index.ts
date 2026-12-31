@@ -76,6 +76,9 @@ export interface EpisodeItem {
 
 export interface MediaDetail extends MediaItem {
   contentRating?: string;
+  contentAdvisory?: string;
+  originCountries?: string[];
+  moodTags?: string[];
   tagline?: string;
   runtime?: number | null;
   numberOfSeasons?: number;
@@ -84,6 +87,7 @@ export interface MediaDetail extends MediaItem {
   genres: GenreInfo[];
   cast: CastMember[];
   directors: string[];
+  writers?: string[];
   videos: VideoTrailer[];
   seasons: SeasonSummary[];
   recommendations: MediaItem[];

@@ -45,7 +45,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   isHydrated: false,
   language: 'id',
   theme: 'dark',
-  liquidGlassEnabled: true,
+  liquidGlassEnabled: false,
   heroAutoRotate: true,
 
   hydrateSettings: async () => {
@@ -64,7 +64,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
           liquidGlassEnabled:
             typeof parsed.liquidGlassEnabled === 'boolean'
               ? parsed.liquidGlassEnabled
-              : true,
+              : false,
           heroAutoRotate:
             typeof parsed.heroAutoRotate === 'boolean'
               ? parsed.heroAutoRotate

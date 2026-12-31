@@ -174,18 +174,23 @@ export function getUpdateUiState(
     return { isPauseBlocked: false, showOptionalModal: false };
   }
 
+  const hasNewerVersion =
+    Boolean(config.latestVersion) &&
+    compareVersions(APP_INFO.version, config.latestVersion) < 0;
+
   const belowMinVersion =
     Boolean(config.minVersion) &&
     compareVersions(APP_INFO.version, config.minVersion) < 0;
 
-  const isPauseBlocked = config.updateMode === 'pause' || belowMinVersion;
+  // Jangan tampilkan blokir atau popup update bila versi aplikasi sudah >= latestVersion
+  if (!hasNewerVersion && !belowMinVersion) {
+    return { isPauseBlocked: false, showOptionalModal: false };
+  }
+
+  const isPauseBlocked = belowMinVersion || (config.updateMode === 'pause' && hasNewerVersion);
   if (isPauseBlocked) {
     return { isPauseBlocked: true, showOptionalModal: false };
   }
-
-  const hasNewerVersion =
-    Boolean(config.latestVersion) &&
-    compareVersions(APP_INFO.version, config.latestVersion) < 0;
 
   const showOptionalModal =
     (config.updateMode === 'optional' || hasNewerVersion) &&

@@ -15,6 +15,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MediaImage } from '@/components/ui/MediaImage';
 import { Colors, Typography } from '@/constants/theme';
 import { useIsOnline } from '@/hooks/useIsOnline';
+import { isOfflineDownloadSupportedMobile } from '@/services/offlineDownload';
 import { getEntryProgressStats } from '@/services/vidlink';
 import { useAuthStore } from '@/store/authStore';
 import { useMediaStore, type MediaRating } from '@/store/mediaStore';
@@ -166,19 +167,31 @@ export default function ProfileScreen() {
       style={[styles.safeArea, { backgroundColor: palette.surfaceDim }]}
       edges={['top']}
     >
-      {/* Top Bar bersih (tanpa icon Download) */}
+      {/* Top Bar dengan tombol Unduhan (hanya mobile native, bukan web) & Menu */}
       <View style={styles.topBar}>
         <Text style={[styles.topTitle, { color: palette.onSurface }]}>
           {t.profile.title}
         </Text>
-        <Pressable
-          onPress={() => router.push('/(app)/settings' as never)}
-          hitSlop={10}
-          accessibilityLabel="Settings"
-          style={({ pressed }) => pressed && styles.pressed}
-        >
-          <Ionicons name="menu" size={28} color={palette.onSurface} />
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+          {isOfflineDownloadSupportedMobile() ? (
+            <Pressable
+              onPress={() => router.push('/(app)/downloads' as never)}
+              hitSlop={10}
+              accessibilityLabel="Unduhan"
+              style={({ pressed }) => pressed && styles.pressed}
+            >
+              <Ionicons name="download-outline" size={26} color={palette.onSurface} />
+            </Pressable>
+          ) : null}
+          <Pressable
+            onPress={() => router.push('/(app)/settings' as never)}
+            hitSlop={10}
+            accessibilityLabel="Settings"
+            style={({ pressed }) => pressed && styles.pressed}
+          >
+            <Ionicons name="menu" size={28} color={palette.onSurface} />
+          </Pressable>
+        </View>
       </View>
 
       <ScrollView

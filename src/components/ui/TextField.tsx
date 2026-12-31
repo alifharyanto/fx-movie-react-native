@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import {
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -9,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Colors, Radii, Spacing, Typography } from '@/constants/theme';
+import { useSettingsStore } from '@/store/settingsStore';
 
 interface TextFieldProps extends Omit<TextInputProps, 'style'> {
   label?: string;
@@ -24,8 +26,17 @@ export function TextField({
   leftIcon,
   ...rest
 }: TextFieldProps) {
+  const liquidGlassEnabled = useSettingsStore((s) => s.liquidGlassEnabled);
   const [focused, setFocused] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+
+  const webBlur =
+    liquidGlassEnabled && Platform.OS === 'web'
+      ? ({
+          backdropFilter: 'blur(12px) saturate(150%)',
+          WebkitBackdropFilter: 'blur(12px) saturate(150%)',
+        } as object)
+      : null;
 
   return (
     <View style={styles.wrapper}>
@@ -33,8 +44,10 @@ export function TextField({
       <View
         style={[
           styles.inputRow,
-          focused && styles.inputRowFocused,
+          liquidGlassEnabled && styles.inputRowGlass,
+          focused && (liquidGlassEnabled ? styles.inputRowGlassFocused : styles.inputRowFocused),
           error ? styles.inputRowError : null,
+          webBlur,
         ]}
       >
         {leftIcon ? (
@@ -96,9 +109,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.gutterMd,
     minHeight: 48,
   },
+  inputRowGlass: {
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: 'rgba(255, 255, 255, 0.24)',
+  },
   inputRowFocused: {
     borderColor: Colors.primary,
     backgroundColor: Colors.surfaceContainerHigh,
+  },
+  inputRowGlassFocused: {
+    borderColor: 'rgba(255, 255, 255, 0.62)',
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
   },
   inputRowError: {
     borderColor: Colors.error,

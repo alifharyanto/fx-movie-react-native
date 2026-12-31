@@ -30,8 +30,8 @@ export const APP_INFO: AppInfoConfig = {
   description:
     '',
   developer: 'FX Developer',
-  version: '2.0.0',
-  buildNumber: 'build.fxmovie.20.1226',
+  version: '4.1.0',
+  buildNumber: 'build.fxmovie.31.1226',
   buildType: 'com.fxmovie.android',
   platform: 'Android',
   contactEmail: 'fxdevelopers12@gmail.com',
